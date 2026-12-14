@@ -160,12 +160,13 @@ internal object EnhancementConfig {
       }
       call(ctx, "enhancement_read")
     }.onFailure { lastError = it.javaClass.simpleName }.getOrNull()
+    val remote = if (direct == null && ctx.packageName == QUARK)
+        runCatching { shared() }.getOrNull() else null
     val data = if (direct != null) {
       source = "模块配置服务"
       remember(ctx, direct)
       direct
     } else if (ctx.packageName == QUARK) {
-      val remote = runCatching { shared() }.getOrNull()
       if (remote != null) remember(ctx, remote)
       source = if (remote != null) "LSPosed 共享配置（写入待同步）" else "本地缓存（配置服务离线）"
       cached(ctx)
@@ -173,9 +174,16 @@ internal object EnhancementConfig {
       flags = emptyMap()
       return null
     }
+    // Only a versioned module setting can confirm the opt-in during provider outages.
+    // A newer local revision or an unsent disable always takes precedence.
+    val revision = REVISION + "restriction"
+    val confirmed = direct != null || (remote != null &&
+        remote.getBoolean("restriction", false) &&
+        remote.getLong(revision, 0) > 0L &&
+        remote.getLong(revision, 0) == data.getLong(revision, 0) &&
+        !pending(ctx).containsKey("restriction"))
     flags = keys.keys.associateWith { key ->
-      // A cached security override is not an authorization to suppress a live check.
-      data.getBoolean(key, false) && (key != "restriction" || direct != null)
+      data.getBoolean(key, false) && (key != "restriction" || confirmed)
     }
     return data.apply {
       putString("source", source)
