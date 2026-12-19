@@ -12,6 +12,7 @@ import org.matrix.chromext.utils.Log
 internal object EnhancementConfig {
   val keys = linkedMapOf(
       "restriction" to "关闭夸克网址限制检测（实验性）",
+      "foxyDirect" to "网页直连（关闭 UC/U4 内置代理，实验性）",
       "cms" to "CMS 推广弹窗过滤",
       "web" to "网页推广弹窗过滤",
       "download" to "下载增强",
@@ -24,6 +25,7 @@ internal object EnhancementConfig {
   private const val APP = "org.matrix.chromext"
   private const val QUARK = "com.quark.browser"
   private const val REVISION = "revision:"
+  private val guarded = setOf("restriction", "foxyDirect")
 
   @Volatile private var flags = emptyMap<String, Boolean>()
   @Volatile private var source = "未读取"
@@ -174,22 +176,25 @@ internal object EnhancementConfig {
       flags = emptyMap()
       return null
     }
-    // Only a versioned module setting can confirm the opt-in during provider outages.
-    // A newer local revision or an unsent disable always takes precedence.
-    val revision = REVISION + "restriction"
-    val confirmed = direct != null || (remote != null &&
-        remote.getBoolean("restriction", false) &&
-        remote.getLong(revision, 0) > 0L &&
-        remote.getLong(revision, 0) == data.getLong(revision, 0) &&
-        !pending(ctx).containsKey("restriction"))
+    // Opt-ins affecting browsing behavior require provider or revision-confirmed
+    // module settings. Pending local disables always take precedence.
+    val pendingChanges = if (ctx.packageName == QUARK) pending(ctx) else Bundle.EMPTY
+    fun confirmed(key: String): Boolean {
+      val revision = REVISION + key
+      return direct != null || (remote != null &&
+          remote.getBoolean(key, false) &&
+          remote.getLong(revision, 0) > 0L &&
+          remote.getLong(revision, 0) == data.getLong(revision, 0) &&
+          !pendingChanges.containsKey(key))
+    }
     flags = keys.keys.associateWith { key ->
-      data.getBoolean(key, false) && (key != "restriction" || confirmed)
+      data.getBoolean(key, false) && (key !in guarded || confirmed(key))
     }
     return data.apply {
       putString("source", source)
       putString("error", if (direct == null) lastError else "")
       putBoolean("pending", ctx.packageName == QUARK && !pending(ctx).isEmpty)
-      putBoolean("restrictionEffective", flags["restriction"] == true)
+      for (key in guarded) putBoolean(key + "Effective", flags[key] == true)
       putBoolean("online", direct != null)
     }
   }
@@ -212,7 +217,7 @@ internal object EnhancementConfig {
     val journal = cache(ctx).edit().putBoolean("initialized", true)
     val timestamp = now()
     for (key in keys.keys) if (request.containsKey(key) &&
-        (key != "restriction" || !request.getBoolean(key))) {
+        (key !in guarded || !request.getBoolean(key))) {
       journal.putBoolean("pending:" + key, request.getBoolean(key))
       journal.putLong("pendingTime:" + key, timestamp)
       request.putLong(REVISION + key, timestamp)
@@ -227,7 +232,7 @@ internal object EnhancementConfig {
       val edit = cache(ctx).edit()
       for (key in keys.keys) if (request.containsKey(key)) edit.remove("pending:" + key).remove("pendingTime:" + key)
       check(edit.commit())
-    } else if (request.getBoolean("restriction", false)) {
+    } else if (guarded.any { request.getBoolean(it, false) }) {
       refresh(ctx)
       throw IllegalStateException("Configuration service offline")
     }
@@ -267,16 +272,19 @@ internal object EnhancementConfig {
               (if (data.getString("error").isNullOrEmpty()) "" else "\n服务状态：" + data.getString("error"))
       for ((key, toggle) in toggles) {
         toggle.isChecked = data?.getBoolean(key, false) == true
-        toggle.isEnabled = data != null && (key != "restriction" || data.getBoolean("online") || toggle.isChecked)
+        toggle.isEnabled = data != null && (key !in guarded || data.getBoolean("online") || toggle.isChecked)
       }
-      if (data?.getBoolean("restriction") == true && !data.getBoolean("restrictionEffective"))
-        status.append("\n网址限制开关已保存，但配置服务离线，当前未生效。")
+      for (key in guarded) if (data?.getBoolean(key) == true && !data.getBoolean(key + "Effective"))
+        status.append("\n" + keys[key] + "已保存，但当前未确认生效。")
     }
     fun reload() { render(refresh(ctx)) }
     render(state)
     fun save(key: String, checked: Boolean) = runCatching {
       set(ctx, key, checked)
-      if (ctx.packageName == QUARK && key == "restriction") WebUnlockExtension.applySetting(enabled(key))
+      if (ctx.packageName == QUARK) {
+        if (key == "restriction") WebUnlockExtension.applySetting(enabled(key))
+        if (key == "foxyDirect") FoxyDirectExtension.applySetting(enabled(key))
+      }
       true
     }.getOrElse { Log.toast(ctx, "配置保存失败"); false }
     for ((key, title) in keys) {
@@ -285,10 +293,14 @@ internal object EnhancementConfig {
       body.addView(toggle)
       toggle.setOnClickListener {
         val value = toggle.isChecked
-        if (key == "restriction" && value) {
+        if (key in guarded && value) {
           toggle.isChecked = false
-          AlertDialog.Builder(ctx).setTitle("确认开启网址限制绕过？")
-              .setMessage("实验性功能可能降低夸克自身的风险提示。仅用于你信任的网站。关闭后恢复模块对原生检测的干预；建议重新加载网页或重启夸克。系统安全浏览及 TLS 证书验证不由本开关关闭。")
+
+          val direct = key == "foxyDirect"
+          AlertDialog.Builder(ctx).setTitle(if (direct) "确认开启网页直连？" else "确认开启网址限制绕过？")
+              .setMessage(if (direct)
+                "仅使用 UC/U4 内置的代理开关，独立于网址风险检测。可能影响夸克网页加速、流量或连通性。开启或关闭后请强制停止并重启夸克。建议先保持网址限制检测开关关闭，单独测试直连。"
+              else "实验性功能可能降低夸克自身的风险提示。仅用于你信任的网站。关闭后恢复模块对原生检测的干预；建议重新加载网页或重启夸克。系统安全浏览及 TLS 证书验证不由本开关关闭。")
               .setNegativeButton("取消", null)
               .setPositiveButton("开启") { _, _ -> save(key, true); reload() }.show()
         } else { save(key, value); reload() }
@@ -301,7 +313,7 @@ internal object EnhancementConfig {
       })
     }
     body.addView(TextView(ctx).apply {
-      text = "新增增强默认关闭。重新扫描需要夸克运行；开启网页推广过滤或下载增强后建议强制停止并重新打开夸克，以捕获首次注册的回调。已加载网页、已显示弹窗或下载任务不自动恢复。"
+      text = "新增增强默认关闭。网页直连开启或关闭后必须强制停止并重新打开夸克；未知版本先查看适配状态。重新扫描需要夸克运行；开启网页推广过滤或下载增强后也建议重新启动。已加载网页、已显示弹窗或下载任务不自动恢复。"
     })
     render(state)
     button("刷新配置") { reload() }
@@ -327,23 +339,29 @@ internal object EnhancementConfig {
               require(json.getString("format") == "scripthub-enhancement-v1")
               val data = Bundle()
               for (key in keys.keys) {
-                val value = json.get(key)
+                val value = if (json.has(key)) json.get(key) else false
                 require(value is Boolean)
-                // A backup must not silently enable the restriction override.
-                data.putBoolean(key, if (key == "restriction") false else value)
+                // Old backups omit newer settings; guarded modes require explicit opt-in.
+                data.putBoolean(key, if (key in guarded) false else value)
               }
               write(ctx, data); refresh(ctx)
               for ((key, toggle) in toggles) toggle.isChecked = enabled(key)
-              if (ctx.packageName == QUARK) WebUnlockExtension.applySetting(false)
+              if (ctx.packageName == QUARK) {
+                WebUnlockExtension.applySetting(false)
+                FoxyDirectExtension.applySetting(false)
+              }
               reload()
-              Log.toast(ctx, "已恢复，网址限制开关需手动开启")
+              Log.toast(ctx, "已恢复；网址限制及网页直连需手动开启")
             }.onFailure { Log.toast(ctx, "无效配置") }
           }.show()
     }
     button("关闭全部增强") {
       write(ctx, Bundle().apply { for (key in keys.keys) putBoolean(key, false) })
       refresh(ctx)
-      if (ctx.packageName == QUARK) WebUnlockExtension.applySetting(false)
+      if (ctx.packageName == QUARK) {
+        WebUnlockExtension.applySetting(false)
+        FoxyDirectExtension.applySetting(false)
+      }
       for (toggle in toggles.values) toggle.isChecked = false
       reload()
     }

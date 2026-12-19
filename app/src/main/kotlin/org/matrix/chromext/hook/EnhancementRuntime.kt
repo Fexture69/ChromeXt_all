@@ -84,6 +84,10 @@ internal object EnhancementRuntime {
     if (started) return
     started = true
     app = application
+    // Install a verified or cached UC/U4 profile before browser initialization.
+    FoxyDirectExtension.applySetting(EnhancementConfig.enabled("foxyDirect"))
+    runCatching { FoxyDirectExtension.initialize(application) }
+        .onFailure { Log.ex(it, "[WebUnlock] Foxy direct network initialization failed") }
     install("原生设置入口") { group -> nativeSettings(application.classLoader, group) }
     // Register non-DEX lifecycle hooks early for already-enabled features.
     if (EnhancementConfig.enabled("web")) install("网页推广弹窗") { group ->
@@ -98,6 +102,7 @@ internal object EnhancementRuntime {
       runCatching {
         val config = EnhancementConfig.refresh(application)
         WebUnlockExtension.applySetting(EnhancementConfig.enabled("restriction"))
+        FoxyDirectExtension.applySetting(EnhancementConfig.enabled("foxyDirect"))
         states["网址限制开关"] = if (WebUnlockExtension.isEnabled()) "已开启（不代表全部检测路径命中）" else "已恢复原生检测"
         states["网址检测诊断"] = WebUnlockExtension.diagnosticStatus()
         if (config != null) {
@@ -109,6 +114,10 @@ internal object EnhancementRuntime {
               clearCache(application)
               listOf("CMS 推广弹窗", "网页推广弹窗", "下载增强").forEach { remove(it) }
             }
+            if (force || (flags["foxyDirect"] == true &&
+                lastConfig["foxyDirect"] != true && !FoxyDirectExtension.isReady())) {
+              FoxyDirectExtension.scan(application) { loadDex() }
+            }
             reconcile(application, force)
             if (force || (flags["performance"] == true && lastConfig["performance"] != true)) monitor()
             lastConfig = flags
@@ -117,6 +126,7 @@ internal object EnhancementRuntime {
           listOf("CMS 推广弹窗", "网页推广弹窗", "下载增强").forEach { remove(it) }
           lastConfig = emptyMap()
         }
+        states["网页直连（Foxy）"] = FoxyDirectExtension.status()
         if (SystemClock.elapsedRealtime() - lastHeartbeat >= 4000) {
           publish(application); lastHeartbeat = SystemClock.elapsedRealtime()
         }
