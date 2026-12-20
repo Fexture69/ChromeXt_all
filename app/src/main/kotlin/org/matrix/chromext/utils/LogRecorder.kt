@@ -65,7 +65,7 @@ object LogRecorder {
     }
   }
   fun read(context: Context? = null): String = synchronized(lock) {
-    if (context == null) "" else runCatching { file(context).takeIf { it.exists() }?.readText().orEmpty() }.getOrElse { "读取失败：$it" }
+    if (context == null) "" else runCatching { file(context).takeIf { it.exists() }?.readText().orEmpty() }.getOrElse { "Read failed: $it" }
   }
   fun readRoot(context: Context): String {
     val local = read(context)
@@ -75,12 +75,12 @@ object LogRecorder {
       val process = ProcessBuilder("su", "-c", command).redirectErrorStream(true).redirectOutput(output).start()
       if (!process.waitFor(45, TimeUnit.SECONDS)) {
         process.destroyForcibly()
-        return local + "\nRoot 读取超时"
+        return local + "\nRoot read timed out"
       }
       val extra = output.inputStream().bufferedReader().use { it.readText().takeLast(500000) }
-      return "--- 模块独立日志 ---\n" + local + "\n" + (if (process.exitValue() == 0) extra else "Root 读取失败或部分不可用：\n$extra")
+      return "--- Module log ---\n" + local + "\n" + (if (process.exitValue() == 0) extra else "Root read failed or partly unavailable:\n$extra")
     } catch (e: Exception) {
-      return local + "\nRoot 读取失败：${e.message}"
+      return local + "\nRoot read failed: ${e.message}"
     } finally { output.delete() }
   }
   fun clear(context: Context? = null): Boolean = synchronized(lock) {

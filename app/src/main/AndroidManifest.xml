@@ -49,7 +49,7 @@
         </activity>
         <activity
             android:name=".DiagnosticsActivity"
-            android:label="ScriptHub 诊断日志" android:exported="false" />
+            android:label="ScriptHub diagnostics" android:exported="false" />
         <activity
             android:name=".OpenInChrome"
             android:label="@string/view_in_chrome"

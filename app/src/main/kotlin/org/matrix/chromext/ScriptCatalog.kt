@@ -16,7 +16,7 @@ internal sealed interface RepositorySource {
 }
 
 internal enum class CatalogSource(override val title: String) : RepositorySource {
-  GREASY("Greasy Fork"), CAT("脚本猫"), OPEN("OpenUserJS"),
+  GREASY("Greasy Fork"), CAT("ScriptCat"), OPEN("OpenUserJS"),
   GITHUB("GitHub"), GITLAB("GitLab"), SLEAZY("Sleazy Fork");
 
   override val key get() = name
@@ -118,7 +118,7 @@ internal object ScriptCatalog {
             } && it.select("a[href*=/script-show-page/]").size <= 10 }) continue
         val id = catPath.matchEntire(path)?.groupValues?.get(1) ?: continue
         val page = "https://scriptcat.org/zh-CN/script-show-page/$id"
-        CatalogItem(source, title, "脚本 #$id", page, page)
+        CatalogItem(source, title, "Script #$id", page, page)
       } else {
         if (uri.host != "openuserjs.org" || !path.startsWith("/scripts/")) continue
         val slug = path.removePrefix("/scripts/")
@@ -131,7 +131,7 @@ internal object ScriptCatalog {
       if (items.size >= (if (cat) 20 else 100)) break
     }
     if (items.isEmpty()) {
-      require(doc.title().contains(if (cat) "ScriptCat" else "OpenUserJS", true)) { "站点验证或页面异常" }
+      require(doc.title().contains(if (cat) "ScriptCat" else "OpenUserJS", true)) { "Site challenge or unexpected page" }
     }
     return items.values.toList()
   }
@@ -175,7 +175,7 @@ internal object ScriptCatalog {
       conn.instanceFollowRedirects = false
       conn.setRequestProperty("User-Agent", "ScriptHub/4.2 (Android; +https://github.com/YJ-Lazy/ChromeXt_all)")
       val status = conn.responseCode
-      if (status == 429 || status == 403) error("限流或需要验证")
+      if (status == 429 || status == 403) error("Rate limited or challenge required")
       check(status in 200..299) { "HTTP $status" }
       return conn.inputStream.use { input ->
         val buffer = ByteArray(8192)
@@ -184,7 +184,7 @@ internal object ScriptCatalog {
           if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
           val count = input.read(buffer)
           if (count < 0) break
-          check(output.size() + count <= 4 * 1024 * 1024) { "响应过大" }
+          check(output.size() + count <= 4 * 1024 * 1024) { "Response too large" }
           output.write(buffer, 0, count)
         }
         output.toString("UTF-8")

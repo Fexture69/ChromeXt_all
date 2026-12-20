@@ -117,7 +117,7 @@ object QuarkBridge {
     evaluate(view, "6*7") { raw ->
       val value = decode(raw)
       Log.i("[CX-JS] native result probe=${if (value.toString() == "42") "42 (OK)" else "failed"}")
-      Log.toast(view.context, if (value.toString() == "42") "JavaScript 回调正常：42" else "JavaScript 回调异常")
+      Log.toast(view.context, if (value.toString() == "42") "JavaScript callback OK: 42" else "JavaScript callback failed")
     }
   }
 
@@ -236,21 +236,21 @@ object QuarkBridge {
       }
       if (source == null || !source.contains("// ==UserScript==") || !source.contains("// ==/UserScript==")) {
         Log.w("[CX-INSTALL] metadata not found in page text")
-        Log.toast(view.context, "没有找到有效的 UserScript 元数据")
+        Log.toast(view.context, "No valid UserScript metadata found")
         return@evaluate
       }
       val title = source.lineSequence().firstOrNull { it.trimStart().startsWith("// @name") }
           ?.substringAfter("@name")?.trim()?.take(100) ?: "UserScript"
       AlertDialog.Builder(view.context)
-          .setTitle("安装脚本")
-          .setMessage("确认安装 $title？请仅安装你信任的脚本。")
-          .setNegativeButton("取消", null)
-          .setPositiveButton("安装") { _, _ ->
+          .setTitle("Install script")
+          .setMessage("Install $title? Only install scripts you trust.")
+          .setNegativeButton("Cancel", null)
+          .setPositiveButton("Install") { _, _ ->
             if (current(view, url)) runCatching {
               installSource(view, source)
             }.onFailure {
               Log.ex(it, "[CX-INSTALL] persistence failed")
-              Log.toast(view.context, "脚本安装失败")
+              Log.toast(view.context, "Script install failed")
             }
           }.show()
     }
@@ -258,42 +258,42 @@ object QuarkBridge {
 
   private fun installSource(view: View, source: String) {
     val callback = Listener.on("installScript", source, view)
-    if (callback != null) Log.toast(view.context, "无效的 UserScript 元数据")
+    if (callback != null) Log.toast(view.context, "Invalid UserScript metadata")
   }
 
   fun showManager(view: View) {
     runCatching {
       val installed = ScriptDbManager.scripts.toList()
       Log.d("[CX-DB] native manager opened; installed=${installed.size}")
-      val labels = if (installed.isEmpty()) arrayOf("暂无脚本") else installed.map { it.id }.toTypedArray()
+      val labels = if (installed.isEmpty()) arrayOf("No scripts") else installed.map { it.id }.toTypedArray()
       AlertDialog.Builder(view.context)
-          .setTitle("ChromeXt 脚本管理 (${installed.size})")
+          .setTitle("ChromeXt scripts (${installed.size})")
           .setItems(labels) { _, index ->
             val script = installed.getOrNull(index) ?: return@setItems
             AlertDialog.Builder(view.context)
                 .setTitle(script.id)
-                .setMessage("匹配规则：\n" + script.match.joinToString("\n"))
-                .setNegativeButton("返回") { _, _ -> showManager(view) }
-                .setPositiveButton("删除") { _, _ ->
+                .setMessage("Matches:\n" + script.match.joinToString("\n"))
+                .setNegativeButton("Back") { _, _ -> showManager(view) }
+                .setPositiveButton("Delete") { _, _ ->
                   runCatching { ScriptDbManager.remove(script.id) }
-                      .onFailure { Log.ex(it, "[CX-DB] delete failed"); Log.toast(view.context, "删除失败") }
+                      .onFailure { Log.ex(it, "[CX-DB] delete failed"); Log.toast(view.context, "Delete failed") }
                   showManager(view)
                 }.show()
           }
-          .setNegativeButton("关闭", null)
-          .setPositiveButton("粘贴安装") { _, _ ->
+          .setNegativeButton("Close", null)
+          .setPositiveButton("Paste and install") { _, _ ->
             val input = EditText(view.context).apply {
               hint = "// ==UserScript=="
               minLines = 6
               inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
             }
             AlertDialog.Builder(view.context)
-                .setTitle("粘贴可信脚本源码")
+                .setTitle("Paste trusted script source")
                 .setView(input)
-                .setNegativeButton("取消", null)
-                .setPositiveButton("安装") { _, _ ->
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Install") { _, _ ->
                   runCatching { installSource(view, input.text.toString()) }
-                      .onFailure { Log.ex(it, "[CX-INSTALL] paste failed"); Log.toast(view.context, "安装失败") }
+                      .onFailure { Log.ex(it, "[CX-INSTALL] paste failed"); Log.toast(view.context, "Install failed") }
                 }.show()
           }.show()
     }.onFailure { Log.ex(it, "[CX-DB] native manager failed") }
@@ -305,7 +305,7 @@ object QuarkBridge {
       if (!isChromeXtFrontEnd(page.url) || !current(view, page.url)) return@postDelayed
       if (!page.managerHandshake && view.isAttachedToWindow && view.isShown) {
         Log.w("[CX-MANAGER] frontend handshake not observed; native manager available")
-        Log.toast(view.context, "网页管理器尚未连接，可使用悬浮菜单中的脚本管理")
+        Log.toast(view.context, "Web manager not connected; use Script manager in the floating menu")
       }
     }, 6000L)
   }
@@ -331,7 +331,7 @@ object QuarkBridge {
         val status = decode(raw)?.toString()
         Log.i("[CX-ERUDA] load result=${status ?: "no callback"}")
         if (status != "initialized" && view is View)
-          Log.toast(view.context, "开发者控制台初始化失败，请查看模块日志")
+          Log.toast(view.context, "Developer console failed to start; check the module log")
       }
     }
   }
@@ -339,7 +339,7 @@ object QuarkBridge {
   fun openEruda(view: View) {
     val url = Chrome.getUrl(view) ?: return
     if (!eligible(url) || isUserScript(url)) {
-      Log.toast(view.context, "当前页面不支持开发者控制台")
+      Log.toast(view.context, "This page does not support the developer console")
       return
     }
     val access = target(isChromeXtFrontEnd(url) || org.matrix.chromext.utils.isDevToolsFrontEnd(url))
@@ -347,7 +347,7 @@ object QuarkBridge {
       if (!current(view, url)) return@evaluate
       if (decode(raw) != true) {
         Log.w("[CX-ERUDA] bridge not ready")
-        Log.toast(view.context, "ChromeXt 尚未初始化，请刷新网页")
+        Log.toast(view.context, "ChromeXt is not initialized; reload the page")
         return@evaluate
       }
       Log.d("[CX-ERUDA] bridge ready; requesting console")

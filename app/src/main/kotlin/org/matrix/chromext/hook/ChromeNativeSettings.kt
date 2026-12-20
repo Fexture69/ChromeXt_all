@@ -45,7 +45,7 @@ object ChromeNativeSettings {
           text = label; isChecked = value
           minHeight = dp(a, 52)
           setOnCheckedChangeListener { _, checked ->
-            runCatching { action(checked) }.onFailure { Log.ex(it, "[CX-SETTINGS] Toggle failed"); Log.toast(a, "设置保存失败") }
+            runCatching { action(checked) }.onFailure { Log.ex(it, "[CX-SETTINGS] Toggle failed"); Log.toast(a, "Failed to save the setting") }
           }
         })
       }
@@ -53,27 +53,27 @@ object ChromeNativeSettings {
         body.addView(Button(a).apply {
           text = label; isAllCaps = false
           setOnClickListener {
-            runCatching { callback() }.onFailure { Log.ex(it, "[CX-SETTINGS] Action failed"); Log.toast(a, "操作失败") }
+            runCatching { callback() }.onFailure { Log.ex(it, "[CX-SETTINGS] Action failed"); Log.toast(a, "Action failed") }
           }
         })
       }
-      section("悬浮窗")
-      toggle("显示 CX 悬浮窗", ChromeFloatingEntry.enabled(a)) { ChromeFloatingEntry.setEnabled(a, it) }
-      action("恢复默认位置") { ChromeFloatingEntry.resetPosition(a); Log.toast(a, "位置已重置") }
-      body.addView(TextView(a).apply { text = "短按菜单，长按拖动；位置自动保存。" })
-      section("脚本与开发工具")
-      toggle("保留脚本存储", prefs(a).getBoolean("keep_storage", true)) {
+      section("Floating entry")
+      toggle("Show CX floating entry", ChromeFloatingEntry.enabled(a)) { ChromeFloatingEntry.setEnabled(a, it) }
+      action("Reset position") { ChromeFloatingEntry.resetPosition(a); Log.toast(a, "Position reset") }
+      body.addView(TextView(a).apply { text = "Tap for the menu, long-press to drag; the position is saved." })
+      section("Scripts and dev tools")
+      toggle("Keep script storage", prefs(a).getBoolean("keep_storage", true)) {
         prefs(a).edit().putBoolean("keep_storage", it).apply()
         ScriptDbManager.keepStorage = it
       }
-      action("更新 Eruda 控制台") { Listener.on("updateEruda") }
-      section("数据与维护")
-      action("导出书签") { exportBookmarks(a) }
-      action("重置 ChromeXt 数据") {
-        AlertDialog.Builder(a).setTitle("确认重置？")
-            .setMessage("将删除 ChromeXt 脚本、控制台文件和扩展设置，不清除 Chrome 原生浏览数据。请先备份脚本。")
-            .setNegativeButton("取消", null)
-            .setPositiveButton("重置") { _, _ ->
+      action("Update Eruda console") { Listener.on("updateEruda") }
+      section("Data and maintenance")
+      action("Export bookmarks") { exportBookmarks(a) }
+      action("Reset ChromeXt data") {
+        AlertDialog.Builder(a).setTitle("Reset everything?")
+            .setMessage("Deletes ChromeXt scripts, console files and extension settings. Chrome browsing data is untouched. Back up your scripts first.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Reset") { _, _ ->
               runCatching {
                 arrayOf("ChromeXt", "CosmeticFilter", "UserAgent", "CSPRule", "chromext_floating_position").forEach {
                   a.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().apply()
@@ -81,13 +81,13 @@ object ChromeNativeSettings {
                 File(a.filesDir, "Eruda.js").delete()
                 Local.eruda_version = null
                 a.deleteDatabase("userscript")
-                Log.toast(a, "已重置，请重启浏览器")
-              }.onFailure { Log.ex(it, "[CX-SETTINGS] Reset failed"); Log.toast(a, "重置失败") }
+                Log.toast(a, "Reset done; restart the browser")
+              }.onFailure { Log.ex(it, "[CX-SETTINGS] Reset failed"); Log.toast(a, "Reset failed") }
             }.show()
       }
-      AlertDialog.Builder(a).setTitle("ChromeXt 设置").setView(scroll)
-          .setPositiveButton("完成", null).show()
-    }.onFailure { Log.ex(it, "[CX-SETTINGS] Dialog failed"); Log.toast(a, "扩展设置暂不可用") }
+      AlertDialog.Builder(a).setTitle("ChromeXt settings").setView(scroll)
+          .setPositiveButton("Done", null).show()
+    }.onFailure { Log.ex(it, "[CX-SETTINGS] Dialog failed"); Log.toast(a, "Extension settings unavailable") }
   }
 
   // Retained for the existing activity callback; no gesture override during crash isolation.
@@ -95,7 +95,7 @@ object ChromeNativeSettings {
 
   private fun exportBookmarks(a: Activity) {
     val file = File(a.filesDir, "../app_chrome/Default/Bookmarks")
-    if (!file.isFile) { Log.toast(a, "未找到书签文件"); return }
+    if (!file.isFile) { Log.toast(a, "Bookmark file not found"); return }
     fun escape(s: String) = s.replace("&", "&amp;").replace("<", "&lt;")
         .replace(">", "&gt;").replace("\"", "&quot;")
     val roots = org.json.JSONObject(file.readText()).getJSONObject("roots")
@@ -135,6 +135,6 @@ object ChromeNativeSettings {
       File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
           "Bookmarks.html").writeText(html.toString())
     }
-    Log.toast(a, "书签已导出至 Download")
+    Log.toast(a, "Bookmarks exported to Download")
   }
 }

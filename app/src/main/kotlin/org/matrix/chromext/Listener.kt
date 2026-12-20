@@ -272,7 +272,7 @@ object Listener {
           }
           if (Chrome.packageName == "com.quark.browser") {
             Log.i("[CX-INSTALL] script saved")
-            Handler(Chrome.getContext().mainLooper).post { Log.toast(Chrome.getContext(), "脚本安装成功") }
+            Handler(Chrome.getContext().mainLooper).post { Log.toast(Chrome.getContext(), "Script installed") }
           }
         }
       }

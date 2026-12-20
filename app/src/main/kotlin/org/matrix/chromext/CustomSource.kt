@@ -15,11 +15,11 @@ internal data class CustomSource(
   val paged get() = "{page}" in address
 
   init {
-    require(title.isNotBlank() && title.length <= 32) { "请输入 1 至 32 个字符的来源名称" }
-    require(address.length in 1..2048 && '#' !in address) { "请输入完整地址，去掉 # 及其后面的内容" }
+    require(title.isNotBlank() && title.length <= 32) { "Enter a source name of 1 to 32 characters" }
+    require(address.length in 1..2048 && '#' !in address) { "Enter a full address without # or a fragment" }
     val sample = https(url("test", 1))
     require(sample != null && sample.rawAuthority == https(url("other", 2))?.rawAuthority) {
-      "请使用 HTTPS 地址，变量只能放在路径或查询参数中"
+      "Use an HTTPS address; placeholders belong in the path or query"
     }
   }
 
@@ -28,7 +28,7 @@ internal data class CustomSource(
 
   fun search(query: String, page: Int, fetch: (String) -> String): List<CatalogItem> {
     if (page > 1 && !paged) return emptyList()
-    val base = checkNotNull(https(url(query, page))) { "来源地址无效" }
+    val base = checkNotNull(https(url(query, page))) { "Invalid source address" }
     val path = base.path.trim('/').removeSuffix(".git")
     val host = base.host.lowercase()
     val entries = when {
@@ -57,7 +57,7 @@ internal data class CustomSource(
     val github = source == CatalogSource.GITHUB
     val response = if (github) fetch("https://api.github.com/repos/" + path.split('/').joinToString("/") { encode(it) })
         else fetch("https://gitlab.com/api/v4/projects/" + encode(path))
-    val project = ScriptCatalog.project(source, JSONObject(response)) ?: error("无法读取项目资料")
+    val project = ScriptCatalog.project(source, JSONObject(response)) ?: error("Cannot read project data")
     return ScriptCatalog.files(project, fetch).map { it.copy(source = this) }
   }
 
@@ -78,16 +78,16 @@ internal data class CustomSource(
         val link = resolve(anchor.attr("href")) ?: continue
         if (URI(link).path.endsWith(".user.js", true)) add(anchor.text(), "", link)
       }
-      check(items.isNotEmpty() || "{q}" in address) { "网页中没有 .user.js 链接" }
+      check(items.isNotEmpty() || "{q}" in address) { "No .user.js links on the page" }
     } else {
       val rows = when (text.firstOrNull()) {
         '[' -> JSONArray(text)
         '{' -> {
           val root = JSONObject(text)
           listOf("scripts", "items", "results", "data").firstNotNullOfOrNull { root.optJSONArray(it) }
-              ?: error("JSON 缺少脚本列表")
+              ?: error("JSON has no script list")
         }
-        else -> error("请提供公开仓库、JSON 列表或脚本网页")
+        else -> error("Provide a public repository, JSON list or script page")
       }
       for (index in 0 until rows.length()) {
         when (val row = rows.opt(index)) {
@@ -101,7 +101,7 @@ internal data class CustomSource(
           }
         }
       }
-      check(rows.length() == 0 || items.isNotEmpty()) { "列表缺少可用的 HTTPS 脚本地址" }
+      check(rows.length() == 0 || items.isNotEmpty()) { "The list has no usable HTTPS script address" }
     }
     return items.values.toList()
   }

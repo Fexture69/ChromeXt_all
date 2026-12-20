@@ -31,7 +31,7 @@ internal object PolicyPublisher : XposedServiceHelper.OnServiceListener {
   // SharedPreferences implementations may update their in-memory map before a failed commit.
   private var retryWrite = true
   private var prefs: SharedPreferences? = null
-  @Volatile var status = "等待 LSPosed 共享服务"
+  @Volatile var status = "Waiting for the LSPosed shared service"
     private set
   private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> request() }
 
@@ -71,14 +71,14 @@ internal object PolicyPublisher : XposedServiceHelper.OnServiceListener {
     synchronized(this) {
       if (this.service === service) {
         this.service = null
-        status = "共享服务断开；浏览器保留已同步配置"
+        status = "Shared service disconnected; browsers keep the synced policy"
       }
     }
   }
 
   @Synchronized fun request() {
     if (!::app.isInitialized || !unlocked()) return
-    status = "正在发布共享配置…"
+    status = "Publishing shared policy…"
     pending?.cancel(false)
     pending = executor.schedule({ publish() }, 120, TimeUnit.MILLISECONDS)
   }
@@ -87,11 +87,11 @@ internal object PolicyPublisher : XposedServiceHelper.OnServiceListener {
     val current = synchronized(this) { service }
     val local = synchronized(this) { prefs }
     if (current == null || local == null) {
-      status = "共享服务未连接；仍可使用原同步接口"
+      status = "Shared service not connected; the legacy sync path still works"
       return
     }
     try {
-      check(current.frameworkProperties and XposedService.PROP_CAP_REMOTE != 0L) { "框架不支持共享存储" }
+      check(current.frameworkProperties and XposedService.PROP_CAP_REMOTE != 0L) { "Framework lacks shared storage support" }
       val bytes = PolicySnapshot.encode(local.all)
       val hash = PolicySnapshot.digest(bytes)
       val remote = current.getRemotePreferences(PolicySnapshot.GROUP)
@@ -106,13 +106,13 @@ internal object PolicyPublisher : XposedServiceHelper.OnServiceListener {
           out.flush()
           out.fd.sync()
         }
-        check(remote.edit().putString(PolicySnapshot.POINTER, "$slot:$hash").commit()) { "共享版本提交失败" }
+        check(remote.edit().putString(PolicySnapshot.POINTER, "$slot:$hash").commit()) { "Shared revision commit failed" }
       }
       retryWrite = false
-      status = "共享配置已发布 · " + hash.take(8)
+      status = "Shared policy published · " + hash.take(8)
     } catch (t: Throwable) {
       retryWrite = true
-      status = "共享发布失败：" + (t.message ?: t.javaClass.simpleName)
+      status = "Shared publish failed: " + (t.message ?: t.javaClass.simpleName)
       android.util.Log.e("ScriptHub", "Shared policy publication failed", t)
     }
   }

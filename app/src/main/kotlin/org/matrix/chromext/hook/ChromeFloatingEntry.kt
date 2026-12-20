@@ -102,11 +102,11 @@ object ChromeFloatingEntry : Application.ActivityLifecycleCallbacks {
   }
   private fun showMenu(a: Activity, anchor: View) {
     val menu = PopupMenu(a, anchor)
-    menu.menu.add(0, 1, 0, "脚本管理")
-    menu.menu.add(0, 2, 1, "安装当前脚本")
-    menu.menu.add(0, 3, 2, "开发者控制台")
-    menu.menu.add(0, 4, 3, "重置悬浮窗位置")
-    menu.menu.add(0, 5, 4, "ChromeXt 设置")
+    menu.menu.add(0, 1, 0, "Script manager")
+    menu.menu.add(0, 2, 1, "Install current script")
+    menu.menu.add(0, 3, 2, "Developer console")
+    menu.menu.add(0, 4, 3, "Reset floating entry position")
+    menu.menu.add(0, 5, 4, "ChromeXt settings")
     menu.setOnMenuItemClickListener { item ->
       runCatching {
         when (item.itemId) {
@@ -118,7 +118,7 @@ object ChromeFloatingEntry : Application.ActivityLifecycleCallbacks {
           2, 3 -> {
             val tab = currentTab(a)
             if (tab == null || !UserScriptHook.isInit) {
-              Log.toast(a, "当前标签页暂不可用，请使用浏览器原生菜单")
+              Log.toast(a, "Current tab unavailable; use the browser menu")
             } else {
               val url = Chrome.getUrl(tab)
               if (item.itemId == 2 && isUserScript(url)) {
@@ -127,14 +127,14 @@ object ChromeFloatingEntry : Application.ActivityLifecycleCallbacks {
                   (url.startsWith("https://") || url.startsWith("http://"))) {
                 UserScriptProxy.evaluateJavascript(Local.openEruda, tab)
               } else {
-                Log.toast(a, if (item.itemId == 2) "请先打开脚本源码页面" else "当前页面不支持控制台")
+                Log.toast(a, if (item.itemId == 2) "Open a script source page first" else "This page does not support the console")
               }
             }
           }
           4 -> resetPosition(a)
           5 -> ChromeNativeSettings.show(a)
         }
-      }.onFailure { Log.ex(it, "[CX-FLOAT] Menu action failed"); Log.toast(a, "操作失败，请尝试原生菜单") }
+      }.onFailure { Log.ex(it, "[CX-FLOAT] Menu action failed"); Log.toast(a, "Action failed; try the native menu") }
       true
     }
     menu.show()

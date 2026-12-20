@@ -1,164 +1,161 @@
-# ScriptHub · Android 浏览器脚本增强
+# ScriptHub · Userscript enhancements for Android browsers
 
 [![Android CI](https://github.com/YJ-Lazy/ChromeXt_all/actions/workflows/android.yml/badge.svg?branch=master)](https://github.com/YJ-Lazy/ChromeXt_all/actions/workflows/android.yml)
 ![LSPosed](https://img.shields.io/badge/Hook-LSPosed-blue)
 
-基于 [ChromeXt](https://github.com/JingMatrix/ChromeXt) 开发的 Android 浏览器用户脚本增强模块，支持夸克 UC/U4 内核及 Chromium 浏览器，并提供独立的脚本管理 APP。
+An LSPosed module that brings userscript support to Android browsers, built on [ChromeXt](https://github.com/JingMatrix/ChromeXt). It covers the Quark UC/U4 kernel and Chromium-based browsers, and ships a standalone script manager app.
 
-**LSP 开发版已迁移至现代 libxposed API 102，要求框架支持 API 102（Android 8.0+）。模块 APP 无需单独授予 Root 权限，Root 仅用于可选增强日志读取。旧版 API 82 框架不再适用于此构建。独立 Zygisk 版仍在 zygisk-standalone 分支。**
+**The LSP build now uses the modern libxposed API 102 and needs a framework that supports API 102 (Android 8.0+). The app needs no root permission; root is only used for the optional enhanced log read. Old API 82 frameworks no longer work with this build. The standalone Zygisk build lives on the `zygisk-standalone` branch.**
 
-[下载正式版 APK](https://github.com/YJ-Lazy/ChromeXt_all/releases/latest) · [构建产物（Actions）](https://github.com/YJ-Lazy/ChromeXt_all/actions/workflows/android.yml) · [问题反馈](https://github.com/YJ-Lazy/ChromeXt_all/issues) · [上游英文文档](README.upstream.md)
+[Download the release APK](https://github.com/YJ-Lazy/ChromeXt_all/releases/latest) · [CI builds](https://github.com/YJ-Lazy/ChromeXt_all/actions/workflows/android.yml) · [Issues](https://github.com/YJ-Lazy/ChromeXt_all/issues) · [Upstream English docs](README.upstream.md)
 
-## v4.2 更新内容
+## What's new in v4.2
 
-构建 38 在「仓库」中增加「自定义」，支持保存多个来源、单独筛选和按需加入综合搜索。
+Build 38 adds **Custom** sources to the Repository tab: store several sources, query one at a time, and opt each one into the combined search.
 
-构建 37 将底栏右侧「刷新」改为「仓库」，支持在线搜索、按来源筛选、翻页及预览导入。点按脚本库顶部 ScriptHub 仍可刷新本地配置。
+Build 37 replaces the bottom-bar refresh action with **Repository**: online search, per-source filters, paging and preview-before-import. Tap the ScriptHub title in the script list to refresh the local policy.
 
-构建 36 更新脚本库、浏览器和日志界面，采用 iOS 风格的分组列表，支持系统深色模式。按启用状态筛选脚本，点按条目展开分配与源码操作。顶部滑杆图标设置左右滑动手势，点按 ScriptHub 可查看共享配置状态。
+Build 36 redesigns the script, browser and log screens as iOS-style grouped lists with system dark mode. Filter scripts by enabled state; tap a row to expand browser assignment and source actions. The slider icon in the header configures the swipe gestures; tapping ScriptHub shows the shared-policy status.
 
-构建 35 将夸克适配精简为用户脚本和日志功能。网页导航、网络设置与下载由浏览器或其他模块处理。APP 底栏恢复「刷新」，「日志」中可查看脚本匹配数量、注入结果和控制台错误。更新后请强制停止并重新打开夸克。
+Build 35 trims the Quark adapter down to userscripts and logs. Page navigation, network settings and downloads are left to the browser or other modules. The bottom bar has **Refresh** again, and **Logs** shows matched script counts, injection results and console errors. Force-stop and reopen Quark after updating.
 
-- 修复模块资源读取失败及 GM.js、Local 初始化异常，恢复用户脚本运行。
-- 修复跨进程脚本策略同步，保留按浏览器启停配置。
-- 优化 Chrome 菜单资源加载及异常回退。
-- 优化夸克 UC/U4 脚本注入时序，减少漏注入和重复执行。
-- 增加 Eruda 初始化结果及网页脚本管理器握手诊断。
-- 保留新版 UI、批量导入导出及独立模块日志。
+- Fixed module asset loading and GM.js / Local initialization that blocked userscripts.
+- Fixed cross-process policy sync; per-browser enable state is preserved.
+- Hardened Chrome menu asset loading with a fallback path.
+- Tightened Quark UC/U4 injection timing to reduce missed and duplicate runs.
+- Added Eruda initialization diagnostics and web script manager handshake logs.
+- Keeps the new UI, bulk import/export and the standalone module log.
 
-基于 4.1.3 修复代码，已收到真机脚本生效反馈。其他浏览器、完整 GM API、Eruda 和网页脚本管理器仍需进一步验证。
+Built on the 4.1.3 fixes; on-device people report scripts working. Other browsers, the full GM API, Eruda and the web script manager still need more testing.
 
-本次发布 Debug 签名 APK。覆盖安装前建议备份脚本；若签名不同，可能无法直接覆盖安装。更新后请强制停止目标浏览器再打开。
+This release is signed with the debug key. Back up your scripts before an over-the-top install; a different signature may block it. Force-stop the target browser after updating.
 
-## 主要功能
+## Features
 
-- 用户脚本安装、匹配与执行，沿用 ChromeXt 的 GM API。
-- 夸克专用悬浮菜单、原生脚本管理及 JavaScript 调试入口。
-- Chromium 浏览器菜单集成及 Eruda 网页调试（视内核兼容性而定）。
-- APP 内统一查看、搜索脚本及源码，按浏览器分配和启停。
-- APP 内通过脚本链接导入，支持 Greasy Fork、ScriptCat、GitHub；普通网站可跳转搜索适用脚本。
-- 跨浏览器脚本源码同步，各浏览器的 GM 数据独立保存。
-- 自动发现浏览器，按内核特征尝试适配。
-- 独立模块日志与可选 Root 增强诊断，支持复制、分享及删除本地日志。
-- 原生管理界面，支持系统深色模式。
+- Install, match and run userscripts with ChromeXt's GM API.
+- Quark-specific floating menu, native script manager and JavaScript debugging entry.
+- Chromium menu integration and Eruda web debugging (kernel dependent).
+- View, search and inspect scripts and their source in the app; assign and toggle them per browser.
+- Import by script URL in the app: Greasy Fork, ScriptCat, GitHub; a normal website jumps to a matching-script search.
+- Cross-browser source sync, with GM data kept separately per browser.
+- Automatic browser discovery with kernel-based adapter selection.
+- Standalone module log plus optional root-enhanced diagnostics; copy, share and delete local logs.
+- Native UI with system dark mode.
 
-## 浏览器兼容性
+## Browser compatibility
 
-| 浏览器 | 当前适配状态 |
+| Browser | Status |
 | --- | --- |
-| 夸克 10.15.0.1125 | Android 16 真机已验证基础注入、脚本安装及菜单 |
-| Chrome 158.0.8127.92 | Android 16 真机已验证模块运行、脚本安装、配置通信及独立日志 |
-| Brave、Kiwi、Vivaldi 等 | 继承 Chromium 适配，具体版本待验证 |
-| Edge、三星浏览器等 | 尝试 Chromium 动态适配 |
-| Via 等 | 尝试通用 WebView 适配 |
-| 小米、360 浏览器 | 保留原有专用适配路径 |
-| UC、QQ 浏览器 | 待验证 |
-| Firefox | 暂无 Gecko 专用适配 |
+| Quark 10.15.0.1125 | Basic injection, script install and menu verified on Android 16 |
+| Chrome 158.0.8127.92 | Module, script install, policy sync and standalone log verified on Android 16 |
+| Brave, Kiwi, Vivaldi, … | Inherit the Chromium adapter; versions untested |
+| Edge, Samsung Internet, … | Chromium dynamic adapter attempted |
+| Via, … | Generic WebView adapter attempted |
+| Mi Browser, 360 Browser | Existing dedicated adapter paths |
+| UC, QQ Browser | Untested |
+| Firefox | No Gecko adapter |
 
-不限制为单一浏览器版本。开放作用域不代表所有浏览器都已兼容；不同版本和内核的实际功能以测试结果为准。上述真机验证不代表全部 GM API、所有脚本或调试功能均已通过测试。
+Versions are not pinned. An open scope does not mean every browser works; actual behaviour depends on the version and kernel. The device checks above do not cover the full GM API, every script, or every debugging feature.
 
-## 安装与使用
+## Install and use
 
-1. 确保设备已安装并启用 LSPosed。
-2. 前往 [Releases](https://github.com/YJ-Lazy/ChromeXt_all/releases/latest) 下载正式版 APK，或从 [Android 构建](https://github.com/YJ-Lazy/ChromeXt_all/actions/workflows/android.yml) 获取测试产物（可能需要登录 GitHub）。未签名 APK 需自行签名。
-3. 安装模块，在 LSPosed 中启用并勾选需要使用的浏览器。
-4. 强制停止目标浏览器，再重新打开。
-5. 通过 浏览器菜单或夸克悬浮入口安装用户脚本。
-6. 打开 ScriptHub APP 管理脚本及浏览器配置，重新加载网页使配置生效。
+1. Install and enable LSPosed on the device.
+2. Get the APK from [Releases](https://github.com/YJ-Lazy/ChromeXt_all/releases/latest), or take a CI artifact from the [Android build](https://github.com/YJ-Lazy/ChromeXt_all/actions/workflows/android.yml) (GitHub login may be required). Unsigned APKs must be signed first.
+3. Install the module, enable it in LSPosed and tick the browsers you need.
+4. Force-stop the target browser, then open it again.
+5. Install userscripts from the browser menu or the Quark floating entry.
+6. Open the ScriptHub app to manage scripts and browser assignments, then reload the page to apply changes.
 
-无需为系统或 System UI 启用模块。本项目不承诺支持免 Root 框架或内嵌 APK 方案。
+Do not enable the module for the system or System UI. Non-root frameworks and embedded-APK approaches are not supported.
 
-## 在线仓库
+## Online repository
 
-打开「仓库」浏览热门内容，输入关键词后点放大镜或键盘搜索键。综合搜索会把关键词发给 Greasy Fork、脚本猫、OpenUserJS、GitHub 和 GitLab。横滑来源栏可单独查询，Sleazy Fork 仅在主动选中时请求。本地脚本搜索内容不会自动发送。
+Open **Repository** to browse popular entries; type a keyword and tap the search icon or the keyboard search key. The combined search sends the keyword to Greasy Fork, ScriptCat, OpenUserJS, GitHub and GitLab. Swipe the source bar to query one source; Sleazy Fork is only queried when selected. Local script searches are never sent anywhere.
 
-- 点按脚本可看原网页，也可选择「预览导入」查看源码、匹配规则与权限，确认后才保存。
-- GitHub、GitLab 查询带 userscript 主题的公开项目。点「查看脚本」查找默认分支中的 `.user.js`。GitLab 最多读取前 500 个目录项，大型仓库和没有对应标签的项目可从「站点目录」继续查找。
-- 搜索结果受站点收录、访问限制和页面变化影响。点按异常提示可查看来源和重试。「站点目录」也提供其他 GitHub 主题、Gist、Userscript.Zone 及手机脚本合集的网页入口。
+- Tap an entry for its original page, or use **Preview import** to inspect source, match rules and permissions before anything is saved.
+- GitHub and GitLab queries look for public projects tagged `userscript`. **View scripts** lists `.user.js` files on the default branch. GitLab reads the first 500 tree entries; for large repositories or untagged projects use **Site directory**.
+- Results depend on each site's indexing, rate limits and markup. Tap the failure hint to see sources and retry. **Site directory** also links other GitHub topics, Gist, Userscript.Zone and mobile script collections.
 
-### 自定义来源
+### Custom sources
 
-在「仓库 → 自定义」输入名称和 HTTPS 地址。保存后自动打开该来源，长按对应标签可编辑或删除，删除来源会保留已导入的脚本。来源仅保存在本机，默认不参与综合搜索。
+In **Repository → Custom**, enter a name and an HTTPS address. The source opens once saved; long-press its chip to edit or delete it. Deleting a source keeps scripts you already imported. Sources stay on the device and are excluded from the combined search by default.
 
-- 支持公开 GitHub、GitLab 项目主页（如 `https://github.com/examplecode/useful-user-scripts`）、单个 `.user.js` 链接、带此类链接的静态网页和 JSON 列表。项目主页会读取默认分支中的用户脚本。
-- 静态列表按名称和简介在本地筛选。搜索接口可用 `https://example.org/scripts?q={q}&page={page}` 这样的模板，`{q}` 会发送编码后的关键词，`{page}` 从 1 开始。不带页码的来源只在第一页查询。请勿在地址中放入密码或密钥。
-- JSON 支持数组，也支持放在 `scripts`、`items`、`results` 或 `data` 下的数组。每项可为链接字符串或以下格式的对象，相对链接以列表地址为基准。导入前请核对下载地址、源码和权限。
+- Works with public GitHub / GitLab project pages (e.g. `https://github.com/examplecode/useful-user-scripts`), a single `.user.js` link, a static page listing such links, or a JSON list. Project pages list userscripts from the default branch.
+- Static lists are filtered locally by name and description. Search endpoints accept templates such as `https://example.org/scripts?q={q}&page={page}`: `{q}` is the URL-encoded keyword and `{page}` starts at 1. Sources without a page placeholder only query page 1. Never put a password or key in the address.
+- JSON may be a bare array or an array under `scripts`, `items`, `results` or `data`. Each entry is a link string or an object like the one below; relative links resolve against the list URL. Check the download address, source and permissions before importing.
 
 ```json
 [
-  {"name": "阅读助手", "description": "阅读模式", "url": "./reader.user.js"}
+  {"name": "Reader helper", "description": "Reading mode", "url": "./reader.user.js"}
 ]
 ```
 
-## APP 导入脚本
+## Importing scripts in the app
 
-点按脚本库右上角的「＋」，选择「网址导入」，输入 HTTPS 脚本链接或脚本详情页，解析后查看元数据、权限及源码，确认并分配目标浏览器。输入普通网站可跳转 Greasy Fork 搜索适用脚本。当前下载上限为 5 MiB。网址导入遇到同标识脚本时可确认更新。
+Tap **+** in the script header and choose **From URL**, then paste an HTTPS script link or a script detail page; inspect metadata, permissions and source, then confirm and assign browsers. A normal website opens a Greasy Fork search for matching scripts. Downloads are capped at 5 MiB. Importing a script with the same identity offers an update.
 
-## 脚本备份与恢复
+## Backup and restore
 
-点按顶部向上箭头导出脚本，支持多选及全选；单个导出为 `.user.js`，多个导出为 ScriptHub JSON 备份。导入脚本支持网址及本地文件多选，恢复时跳过重复或无效脚本，默认不启用。备份仅包含源码，不包含 GM 数据或浏览器分配设置。单次备份上限 16 MiB，单脚本导入上限 5 MiB。
+Tap the up-arrow in the header to export scripts; multi-select and select-all are supported. A single script exports as `.user.js`, several as a ScriptHub JSON backup. Import accepts URLs and multiple local files; duplicates and invalid scripts are skipped and imported scripts start disabled. Backups contain source only — no GM data and no browser assignments. One backup is capped at 16 MiB, one imported script at 5 MiB.
 
-## 跨浏览器脚本管理
+## Cross-browser script management
 
-在浏览器 A 安装脚本并加载网页，使脚本同步到 APP；在 APP 中选择该脚本，分配给浏览器 B 并启用。浏览器 B 下次页面注入时尝试导入并执行匹配的脚本。
+Install a script in browser A and load a page so it syncs to the app. In the app, select that script, assign it to browser B and enable it. Browser B imports and runs matching scripts on its next injection.
 
-当前同步为基础实现：单次源码传输约 5 MiB；启停在下次注入时生效；源码版本冲突、统一编辑删除和浏览器菜单状态同步仍待完善。
+Sync is basic for now: about 5 MiB per source transfer, toggles apply on the next injection, and source-version conflicts, unified edit/delete and browser-menu state sync are still open.
 
-## 日志与适配反馈
+## Logs and compatibility feedback
 
-在 APP 内打开 **日志**：
+Open **Logs** in the app:
 
-| 操作 | 说明 |
+| Action | Behaviour |
 | --- | --- |
-| 刷新 | 读取模块独立保存的日志，不申请 Root |
-| Root 读取 | 可选；合并模块日志、Logcat 与 LSPosed 原始日志，需要 Root 授权 |
-| 复制适配日志 | 复制设备版本、模块版本及当前显示的日志 |
-| 分享日志 | 分享当前诊断内容 |
-| 删除日志 | 删除模块自己的日志文件，不清除系统或 LSPosed 原始日志 |
+| Refresh | Reads the module's own log; no root needed |
+| Root read | Optional; merges the module log, Logcat and raw LSPosed log; needs root |
+| Copy compatibility log | Copies device version, module version and the visible log |
+| Share log | Shares the current diagnostics |
+| Delete | Deletes the module's own log file; system and LSPosed logs stay |
 
-独立日志通信已收到 Chrome 真机成功反馈；拒绝 Root 后的完整回归及 Root 增强读取仍需进一步确认。若独立日志为空，请检查作用域、重启浏览器，必要时使用 Root 增强读取或从 LSPosed 管理器导出日志。
+Standalone logging is confirmed working on Chrome hardware; full regression after denying root and the root-enhanced read still need confirmation. If the standalone log is empty, check the scope, restart the browser, and fall back to root read or an export from the LSPosed manager.
 
-提交 [Issue](https://github.com/YJ-Lazy/ChromeXt_all/issues) 时请附上浏览器名称及版本、Android 和 LSPosed 版本、复现步骤及适配日志。分享前请移除敏感网址和个人信息。
+When filing an [issue](https://github.com/YJ-Lazy/ChromeXt_all/issues), include browser name and version, Android and LSPosed versions, reproduction steps and the compatibility log. Strip sensitive URLs and personal data before sharing.
 
-## 开发与构建
+## Development
 
-使用 JDK 21：
+Use JDK 21:
 
 ```bash
-./gradlew app:assembleDebug
+./gradlew app:testDebugUnitTest app:assembleDebug
 ./gradlew app:assembleRelease
 ```
 
-Windows 使用 `gradlew.bat`。构建及产物以 [GitHub Actions](https://github.com/YJ-Lazy/ChromeXt_all/actions) 为准。
+On Windows use `gradlew.bat`. [GitHub Actions](https://github.com/YJ-Lazy/ChromeXt_all/actions) is the reference for builds and artifacts. The release workflow `Release APK` builds a signed release APK and attaches it to a GitHub release when a `v*` tag is pushed; any other run keeps it as a workflow artifact.
 
-当前脚本运行引擎仍为 ChromeXt；Violentmonkey 上游构建验证属于迁移研究，并非已完成 Android 运行时移植。
+The script engine is still ChromeXt; the Violentmonkey upstream build is migration research, not a finished Android runtime port.
 
-## 开源致谢
+## Credits
 
 - [ChromeXt](https://github.com/JingMatrix/ChromeXt)
 - [Violentmonkey](https://github.com/violentmonkey/violentmonkey)
 - [Eruda](https://github.com/liriliri/eruda)
 - [LSPosed](https://github.com/LSPosed/LSPosed)
 
-[项目许可证](LICENSE) · [Violentmonkey MIT 许可证](third_party/violentmonkey/LICENSE) · [原版 README](README.upstream.md)
+[Project license](LICENSE) · [Violentmonkey MIT license](third_party/violentmonkey/LICENSE) · [Original README](README.upstream.md)
 
-原版文档中的安装及兼容性说明不代表本项目的支持承诺。
+Installation and compatibility notes in the upstream docs are not support commitments for this project.
 
+## Quark CX floating entry
 
-## 夸克 CX 悬浮入口
+- Tap to open script manager, install the current script, developer console, JavaScript execution test and web script manager.
+- Long-press until it vibrates (system haptics on) and keep holding to drag; releasing saves the position.
+- Moves freely in both axes, clamped to the visible window; the position is scaled back after rotation or a tab switch.
 
-- 短按打开脚本管理、安装当前脚本、开发者控制台、JavaScript 执行测试和网页脚本管理。
-- 长按至震动（系统触感开启时），保持按住即可拖动；松手后保存位置。
-- 支持左右及上下自由移动，限制在当前可见窗口内；旋转屏幕或切换标签页时按比例恢复位置。
+### Google Chrome floating entry and settings
 
+Stable / Beta / Dev / Canary show the CX floating entry on the main browser activity: long-press to drag, tap for the menu; it closes when you leave the browser page. Chrome settings → Developer options keeps the native page with no extension widgets injected; the CX floating menu and the supported Chrome overflow menu open the separate ChromeXt settings. That dialog can turn the floating entry on or off, reset its position, and manage script storage, console and bookmarks; native tracing and disabling developer options stay with Chrome. If Developer options is missing, tap the version number repeatedly under About Chrome. The native menu is kept; when the current tab cannot be resolved reliably no page script runs — use the native menu.
 
-### Google Chrome 悬浮窗及设置
+Quark and Google Chrome share the floating entry, which uses the ScriptHub launcher icon and falls back to a CX text button if the icon cannot be read; long-press dragging and position memory are unchanged.
 
-Stable / Beta / Dev / Canary 的主浏览器 Activity 默认显示 CX 浮窗，长按拖动、短按菜单；离开浏览器页面时关闭。Chrome 设置 → 开发者选项保留原生页面，不注入任何扩展控件；CX 悬浮菜单和支持的 Chrome 三点菜单提供独立 ChromeXt 设置。扩展对话框可启用/关闭悬浮窗、重置位置，管理脚本存储、控制台及书签；原生跟踪和关闭开发者选项仍由 Chrome 管理。若未显示开发者选项，可尝试在关于 Chrome 中连续点击版本号。原生菜单保留；当前标签无法可靠识别时，不执行页面脚本，请使用原生菜单。
+### Chrome developer-options flash fix
 
-
-夸克与 Google Chrome 共用的悬浮入口采用 ScriptHub APP 自身的启动器图标；资源读取失败时回退到 CX 文字按钮，原有长按拖动与位置记忆保持不变。
-
-
-### Chrome 开发者选项闪回修复
-不再 Hook Google Chrome 的 DeveloperSettings Fragment 生命周期或 WindowInsets；暂时停用扩展手势覆盖以隔离冲突。扩展设置由悬浮菜单或支持的 Chrome 三点菜单进入，保留 APP 悬浮图标、拖动和位置记忆。无需清除浏览器数据。
+Chrome's DeveloperSettings fragment lifecycle and WindowInsets are no longer hooked, and the extension gesture overlay is disabled to isolate the conflict. Extension settings are reached from the floating menu or the supported Chrome overflow menu; the icon, dragging and position memory are unchanged. No browser data needs clearing.

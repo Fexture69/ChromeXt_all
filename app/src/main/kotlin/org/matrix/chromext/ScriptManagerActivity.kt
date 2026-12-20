@@ -41,7 +41,7 @@ class ScriptManagerActivity : HubActivity() {
     val brand = row().apply {
       minimumHeight = dp(46)
       background = touch(Color.TRANSPARENT)
-      contentDescription = "ScriptHub 共享配置状态"
+      contentDescription = "ScriptHub shared policy state"
       isFocusable = true
       addView(ImageView(context).apply { setImageResource(R.mipmap.ic_launcher) },
           LinearLayout.LayoutParams(dp(30),dp(30)).apply { marginEnd = dp(7) })
@@ -54,9 +54,9 @@ class ScriptManagerActivity : HubActivity() {
       }
     }
     tools.addView(brand, weight())
-    tools.addView(tool("sliders","手势设置") { gestureSettings() })
-    tools.addView(tool("upload","导出脚本") { selectExport() })
-    tools.addView(tool("plus","导入脚本", Color.WHITE) { chooseImport() }.apply {
+    tools.addView(tool("sliders","Gesture settings") { gestureSettings() })
+    tools.addView(tool("upload","Export scripts") { selectExport() })
+    tools.addView(tool("plus","Import scripts", Color.WHITE) { chooseImport() }.apply {
       background = android.graphics.drawable.InsetDrawable(touch(primaryFill,18),dp(5))
     })
     body.addView(tools, full(0,8))
@@ -81,7 +81,7 @@ class ScriptManagerActivity : HubActivity() {
       setText(state?.getString("query").orEmpty())
     }
     searchBox.addView(search,weight())
-    val clear = tool("clear","清除搜索",muted) { search.setText("") }
+    val clear = tool("clear","Clear search",muted) { search.setText("") }
     clear.visibility = if (search.text.isEmpty()) View.INVISIBLE else View.VISIBLE
     searchBox.addView(clear)
     body.addView(searchBox,full(0,13))
@@ -89,7 +89,7 @@ class ScriptManagerActivity : HubActivity() {
       background = panel(soft,12)
       setPadding(dp(3),dp(3),dp(3),dp(3))
     }
-    listOf("全部","已启用","未启用").forEachIndexed { index, name ->
+    listOf("All","Enabled","Disabled").forEachIndexed { index, name ->
       segments.addView(label(name,14f).apply {
         gravity = Gravity.CENTER
         minHeight = dp(38)
@@ -133,9 +133,9 @@ class ScriptManagerActivity : HubActivity() {
       if (search.text.isNotEmpty()) search.setText("") else refresh()
       scroll.scrollTo(0,0)
     }
-    tab("脚本") { selectTab(false) }
-    tab("浏览器") { selectTab(true) }
-    tab("日志") { openLogs() }
+    tab("Scripts") { selectTab(false) }
+    tab("Browsers") { selectTab(true) }
+    tab("Logs") { openLogs() }
     fun showRepository(saved: Bundle?) {
       if (inRepository) return
       inRepository = true
@@ -148,7 +148,7 @@ class ScriptManagerActivity : HubActivity() {
       panel.view.requestFocus()
       refresh()
     }
-    tab("仓库") { showRepository(null) }
+    tab("Repository") { showRepository(null) }
     root.addView(nav, full())
     search.addTextChangedListener(object : android.text.TextWatcher {
       override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -200,8 +200,8 @@ class ScriptManagerActivity : HubActivity() {
     outState.putBoolean("exportPending", exportData != null)
   }
   private fun chooseImport() {
-    AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle("导入脚本")
-      .setItems(arrayOf("网址导入","本地文件（支持多选）")) { _,i ->
+    AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle("Import scripts")
+      .setItems(arrayOf("From URL","Local files (multi-select)")) { _,i ->
         if (i == 0) importDialog() else startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
           addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"; putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true)
         }, 701)
@@ -209,12 +209,12 @@ class ScriptManagerActivity : HubActivity() {
   }
   private fun selectExport() {
     val items = ids()
-    if (items.isEmpty()) { Toast.makeText(this,"暂无可导出的脚本",Toast.LENGTH_SHORT).show(); return }
+    if (items.isEmpty()) { Toast.makeText(this,"No scripts to export",Toast.LENGTH_SHORT).show(); return }
     val selected = BooleanArray(items.size)
-    val dialog = AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle("选择导出脚本")
+    val dialog = AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle("Select scripts to export")
       .setMultiChoiceItems(items.map { it.substringAfterLast(':') }.toTypedArray(),selected) { _,i,v -> selected[i]=v }
-      .setNeutralButton("全选",null).setNegativeButton("取消",null)
-      .setPositiveButton("导出",null).create()
+      .setNeutralButton("Select all",null).setNegativeButton("Cancel",null)
+      .setPositiveButton("Export",null).create()
     dialog.setOnShowListener {
       dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
         val value = !selected.all { it }
@@ -222,10 +222,10 @@ class ScriptManagerActivity : HubActivity() {
       }
       dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
         val sources = items.filterIndexed { i,_ -> selected[i] }.mapNotNull { prefs.getString("source:$it",null) }
-        if (sources.isEmpty()) { Toast.makeText(this,"请选择脚本",Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+        if (sources.isEmpty()) { Toast.makeText(this,"Select at least one script",Toast.LENGTH_SHORT).show(); return@setOnClickListener }
         val single = sources.size == 1
         val data = if (single) sources.first() else org.json.JSONObject().put("format","ScriptHub-scripts-v1").put("scripts",JSONArray(sources)).toString()
-        if (data.toByteArray(Charsets.UTF_8).size > 16*1024*1024) { Toast.makeText(this,"备份过大，请分批导出",Toast.LENGTH_LONG).show(); return@setOnClickListener }
+        if (data.toByteArray(Charsets.UTF_8).size > 16*1024*1024) { Toast.makeText(this,"Backup too large; export it in batches",Toast.LENGTH_LONG).show(); return@setOnClickListener }
         exportData = data
         dialog.dismiss()
         startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
@@ -252,10 +252,10 @@ class ScriptManagerActivity : HubActivity() {
       val payload = exportData; exportData = null
       val uri = data?.data
       if (resultCode != RESULT_OK || uri == null) return
-      if (payload == null) { Toast.makeText(this,"导出会话已失效，请重试",Toast.LENGTH_LONG).show(); return }
+      if (payload == null) { Toast.makeText(this,"Export session expired; try again",Toast.LENGTH_LONG).show(); return }
       Thread {
         val result = runCatching { requireNotNull(contentResolver.openOutputStream(uri,"wt")).use { it.write(payload.toByteArray(Charsets.UTF_8)) } }
-        runOnUiThread { Toast.makeText(this,if(result.isSuccess) "导出成功" else "导出失败",Toast.LENGTH_LONG).show() }
+        runOnUiThread { Toast.makeText(this,if(result.isSuccess) "Exported" else "Export failed",Toast.LENGTH_LONG).show() }
       }.start()
     }
     if (requestCode != 701 || resultCode != RESULT_OK || data == null) return
@@ -272,7 +272,7 @@ class ScriptManagerActivity : HubActivity() {
             val out = java.io.ByteArrayOutputStream(); val buffer = ByteArray(8192)
             while(true) {
               val n = stream.read(buffer); if(n < 0) break
-              require(total+n <= 16*1024*1024) { "备份大小超限" }
+              require(total+n <= 16*1024*1024) { "Backup size limit exceeded" }
               total += n; out.write(buffer,0,n)
             }; out.toByteArray()
           }
@@ -294,11 +294,11 @@ class ScriptManagerActivity : HubActivity() {
       runOnUiThread {
         if(isFinishing || isDestroyed) return@runOnUiThread
         val items = candidates.keys.toList()
-        if(items.isEmpty()) { Toast.makeText(this,"没有可导入的新脚本，跳过 $skipped 项",Toast.LENGTH_LONG).show(); return@runOnUiThread }
+        if(items.isEmpty()) { Toast.makeText(this,"No new scripts to import; $skipped skipped",Toast.LENGTH_LONG).show(); return@runOnUiThread }
         val selected = BooleanArray(items.size) { true }
-        AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle("选择导入脚本（跳过 $skipped 项）")
+        AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle("Select scripts to import ($skipped skipped)")
           .setMultiChoiceItems(items.toTypedArray(),selected) { _,i,v -> selected[i]=v }
-          .setNegativeButton("取消",null).setPositiveButton("导入（默认不启用）") { _,_ ->
+          .setNegativeButton("Cancel",null).setPositiveButton("Import (disabled by default)") { _,_ ->
             val edit = prefs.edit(); var count = 0
             items.forEachIndexed { i,id ->
               if(selected[i] && !prefs.contains("source:$id")) { edit.putString("source:$id",candidates.getValue(id)); count++ }
@@ -306,31 +306,31 @@ class ScriptManagerActivity : HubActivity() {
             edit.apply()
             org.matrix.chromext.utils.LogRecorder.writeLocal(this,"INFO","[CX-IMPORT] local backup imported $count scripts")
             leaveRepository(); browserTab=false; filterIndex=0; search.setText(""); refresh(); scroll.scrollTo(0,0)
-            Toast.makeText(this,"已导入 $count 个脚本，请选择适用浏览器",Toast.LENGTH_LONG).show()
+            Toast.makeText(this,"Imported $count scripts; pick the browsers to use",Toast.LENGTH_LONG).show()
           }.show()
       }
     }.start()
   }
 
   private fun importDialog() {
-    val input = EditText(android.view.ContextThemeWrapper(this,R.style.ScriptHubDialog)).apply { background=panel(soft,14); setTextColor(ink); setHintTextColor(muted); setPadding(dp(14),dp(12),dp(14),dp(12)); hint = "脚本链接或目标网站"; setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI }
-    AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle("网址导入").setView(column().apply { setPadding(dp(24),dp(12),dp(24),dp(8)); addView(input,LinearLayout.LayoutParams(-1,-2)) })
-      .setMessage("支持 .user.js、Greasy Fork、Sleazy Fork、ScriptCat、GitHub、GitLab、Gist 及自定义 HTTPS 源码链接；普通网站可搜索适用脚本。")
-      .setNegativeButton("取消",null).setNeutralButton("粘贴源码") { _,_ ->
+    val input = EditText(android.view.ContextThemeWrapper(this,R.style.ScriptHubDialog)).apply { background=panel(soft,14); setTextColor(ink); setHintTextColor(muted); setPadding(dp(14),dp(12),dp(14),dp(12)); hint = "Script URL or target website"; setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI }
+    AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle("Import from URL").setView(column().apply { setPadding(dp(24),dp(12),dp(24),dp(8)); addView(input,LinearLayout.LayoutParams(-1,-2)) })
+      .setMessage("Supports .user.js links, Greasy Fork, Sleazy Fork, ScriptCat, GitHub, GitLab, Gist and custom HTTPS source links. For a normal website you can search for matching scripts.")
+      .setNegativeButton("Cancel",null).setNeutralButton("Paste source") { _,_ ->
         val source=EditText(this).apply { minLines=5; hint="// ==UserScript=="; inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE }
-        AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle("粘贴脚本源码").setView(source).setNegativeButton("取消",null).setPositiveButton("导入") { _,_ ->
+        AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle("Paste script source").setView(source).setNegativeButton("Cancel",null).setPositiveButton("Import") { _,_ ->
           val value=source.text.toString().removePrefix("\uFEFF")
-          if(value.toByteArray(Charsets.UTF_8).size<=ScriptPolicyProvider.MAX_SOURCE) previewImport(value) else Toast.makeText(this,"脚本超过 5 MiB",Toast.LENGTH_LONG).show()
+          if(value.toByteArray(Charsets.UTF_8).size<=ScriptPolicyProvider.MAX_SOURCE) previewImport(value) else Toast.makeText(this,"Script exceeds 5 MiB",Toast.LENGTH_LONG).show()
         }.show()
       }
-      .setPositiveButton("解析并导入") { _,_ -> downloadScript(input.text.toString()) }.show()
+      .setPositiveButton("Parse and import") { _,_ -> downloadScript(input.text.toString()) }.show()
   }
   private fun searchSite(value: String) {
     val site = android.net.Uri.parse(if (value.contains("://")) value else "https://$value").host.orEmpty()
-    if (site.isBlank()) { Toast.makeText(this,"请输入有效网站",Toast.LENGTH_SHORT).show(); return }
+    if (site.isBlank()) { Toast.makeText(this,"Enter a valid website",Toast.LENGTH_SHORT).show(); return }
     val url = "https://greasyfork.org/zh-CN/scripts/by-site/" + android.net.Uri.encode(site)
     runCatching { startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url))) }
-      .onFailure { Toast.makeText(this,"无法打开脚本搜索",Toast.LENGTH_SHORT).show() }
+      .onFailure { Toast.makeText(this,"Cannot open the script search",Toast.LENGTH_SHORT).show() }
   }
   private fun downloadScript(value: String) {
     val raw = value.trim()
@@ -363,12 +363,12 @@ class ScriptManagerActivity : HubActivity() {
       targets.add("https://gist.githubusercontent.com/"+parts.take(2).joinToString("/") { android.net.Uri.encode(it) }+"/raw")
     }
     if(targets.isEmpty()) targets.add(uri.toString())
-    val progress = AlertDialog.Builder(this,R.style.ScriptHubDialog).setMessage("正在下载脚本…").setCancelable(false).show()
+    val progress = AlertDialog.Builder(this,R.style.ScriptHubDialog).setMessage("Downloading script…").setCancelable(false).show()
     Thread {
       fun fetch(target:String):String {
         var url=java.net.URL(java.net.URI(target.replace(" ","%20")).toASCIIString())
         repeat(8) {
-          require(url.protocol=="https" && url.userInfo==null) { "仅支持 HTTPS 下载" }
+          require(url.protocol=="https" && url.userInfo==null) { "HTTPS downloads only" }
           val conn=url.openConnection() as java.net.HttpURLConnection
           try {
             conn.instanceFollowRedirects=false
@@ -388,17 +388,17 @@ class ScriptManagerActivity : HubActivity() {
                 while(true) {
                   val n=stream.read(buffer)
                   if(n<0) break
-                  require(out.size()+n<=ScriptPolicyProvider.MAX_SOURCE) { "脚本超过 5 MiB" }
+                  require(out.size()+n<=ScriptPolicyProvider.MAX_SOURCE) { "Script exceeds 5 MiB" }
                   out.write(buffer,0,n)
                 }
               }
               val source=out.toString("UTF-8").removePrefix("\uFEFF")
-              require(source.contains("// ==UserScript==")) { "返回内容不是用户脚本（可能是网页或验证页面）" }
+              require(source.contains("// ==UserScript==")) { "Response is not a userscript (page or challenge?)" }
               return source
             }
           } finally { conn.disconnect() }
         }
-        error("重定向次数过多")
+        error("Too many redirects")
       }
       val result=runCatching {
         var last:Exception?=null
@@ -415,14 +415,14 @@ class ScriptManagerActivity : HubActivity() {
           }
           if(source!=null) break
         }
-        source ?: throw (last ?: java.io.IOException("下载失败"))
+        source ?: throw (last ?: java.io.IOException("Download failed"))
       }
       runOnUiThread {
         if (isFinishing || isDestroyed) return@runOnUiThread
         progress.dismiss()
         result.onSuccess { previewImport(it) }.onFailure {
           org.matrix.chromext.utils.LogRecorder.writeLocal(this,"ERROR","[CX-IMPORT] "+it.javaClass.simpleName+": "+it.message)
-          AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle("导入失败").setMessage((it.message ?: "未知错误")+"\n\n可重试，或使用浏览器下载后本地导入。").setNeutralButton("浏览器打开") { _,_ -> runCatching { startActivity(Intent(Intent.ACTION_VIEW,uri)) } }.setNegativeButton("关闭",null).setPositiveButton("重试") { _,_ -> downloadScript(raw) }.show()
+          AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle("Import failed").setMessage((it.message ?: "Unknown error")+"\n\nYou can retry, or download the file in a browser and import it locally.").setNeutralButton("Open in browser") { _,_ -> runCatching { startActivity(Intent(Intent.ACTION_VIEW,uri)) } }.setNegativeButton("Close",null).setPositiveButton("Retry") { _,_ -> downloadScript(raw) }.show()
         }
       }
     }.start()
@@ -453,32 +453,32 @@ class ScriptManagerActivity : HubActivity() {
     body.addView(editor,LinearLayout.LayoutParams(-1, minOf(dp(420),resources.displayMetrics.heightPixels/2)))
     fun copy(value:String) {
       if(value.toByteArray(Charsets.UTF_8).size>256*1024) {
-        Toast.makeText(this,"源码过大，请使用导出脚本保存完整文件",Toast.LENGTH_LONG).show(); return
+        Toast.makeText(this,"Source too large; use Export scripts to save the full file",Toast.LENGTH_LONG).show(); return
       }
       runCatching {
         getSystemService(android.content.ClipboardManager::class.java)
-          .setPrimaryClip(android.content.ClipData.newPlainText("脚本源码",value))
-      }.onSuccess { Toast.makeText(this,"已复制",Toast.LENGTH_SHORT).show() }
-       .onFailure { Toast.makeText(this,"复制失败，请使用导出脚本",Toast.LENGTH_LONG).show() }
+          .setPrimaryClip(android.content.ClipData.newPlainText("Script source",value))
+      }.onSuccess { Toast.makeText(this,"Copied",Toast.LENGTH_SHORT).show() }
+       .onFailure { Toast.makeText(this,"Copy failed; use Export scripts",Toast.LENGTH_LONG).show() }
     }
     fun render() {
       editor.setText(source.substring(pages[page],pages[page+1]))
       editor.scrollTo(0,0)
-      info.text="第 ${page+1} / ${pages.size-1} 页 · 长按选择文本"
+      info.text="Page ${page+1} / ${pages.size-1} · long-press to select text"
     }
     body.addView(LinearLayout(this).apply {
-      addView(action("上一页") { if(page>0) { page--; render() } },LinearLayout.LayoutParams(0,-2,1f))
-      addView(action("下一页") { if(page<pages.size-2) { page++; render() } },LinearLayout.LayoutParams(0,-2,1f))
+      addView(action("Previous") { if(page>0) { page--; render() } },LinearLayout.LayoutParams(0,-2,1f))
+      addView(action("Next") { if(page<pages.size-2) { page++; render() } },LinearLayout.LayoutParams(0,-2,1f))
     })
-    body.addView(action("复制选中内容") {
+    body.addView(action("Copy selection") {
       val a=editor.selectionStart; val b=editor.selectionEnd
       if(a>=0 && b>=0 && a!=b) copy(editor.text.substring(minOf(a,b),maxOf(a,b)))
-      else Toast.makeText(this,"请先长按选择文本",Toast.LENGTH_SHORT).show()
+      else Toast.makeText(this,"Long-press to select text first",Toast.LENGTH_SHORT).show()
     })
-    body.addView(action("复制全部") { copy(source) })
+    body.addView(action("Copy all") { copy(source) })
     render()
     AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle(title).setView(body)
-      .setPositiveButton(if(back==null) "关闭" else "返回") { _,_ -> back?.invoke() }
+      .setPositiveButton(if(back==null) "Close" else "Back") { _,_ -> back?.invoke() }
       .show().window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
   }
 
@@ -490,15 +490,15 @@ class ScriptManagerActivity : HubActivity() {
     fun field(key: String, fallback: String) = metadata.lastOrNull { it.first == key }?.second ?: fallback
     val matches = metadata.filter { it.first == "match" || it.first == "include" }.map { it.second }
     if (header == null || matches.isEmpty()) {
-      AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle("无效脚本").setMessage("缺少用户脚本元数据或匹配规则").setPositiveButton("关闭",null).show(); return
+      AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle("Invalid script").setMessage("Missing userscript metadata or match rules").setPositiveButton("Close",null).show(); return
     }
     val name = field("name","sample").replace(":","")
     val id = field("namespace","ChromeXt")+":"+name
     if (prefs.contains("source:$id")) {
-      AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle("更新已有脚本")
-        .setMessage("覆盖源码为 "+field("version","未知版本")+"？保留浏览器分配及启用状态。")
-        .setNeutralButton("查看源码") { _,_ -> showSource("新源码",source) { previewImport(source) } }
-        .setNegativeButton("取消",null).setPositiveButton("确认更新") { _,_ ->
+      AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle("Update existing script")
+        .setMessage("Overwrite the source with version "+field("version","unknown")+"? Browser assignment and enabled state are kept.")
+        .setNeutralButton("View source") { _,_ -> showSource("New source",source) { previewImport(source) } }
+        .setNegativeButton("Cancel",null).setPositiveButton("Update") { _,_ ->
           prefs.edit().putString("source:$id",source).putString("revision:$id",java.util.UUID.randomUUID().toString()).apply()
           refresh()
         }.show(); return
@@ -506,14 +506,14 @@ class ScriptManagerActivity : HubActivity() {
     val targets = browsers()
     val selected = BooleanArray(targets.size)
     val grants = metadata.filter { it.first == "grant" }.joinToString("\n") { it.second }
-    AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle(name+" · "+field("version","未知版本"))
-      .setMessage("匹配规则：\n"+matches.joinToString("\n")+"\n\n声明权限：\n"+grants.ifBlank { "无" }+"\n\n仅导入可信脚本。")
-      .setNeutralButton("查看源码") { _,_ ->
-        showSource("脚本源码",source) { previewImport(source) }
-      }.setNegativeButton("取消",null).setPositiveButton("选择浏览器") { _,_ ->
-        AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle("分配浏览器（可稍后设置）")
+    AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle(name+" · "+field("version","unknown"))
+      .setMessage("Matches:\n"+matches.joinToString("\n")+"\n\nRequested permissions:\n"+grants.ifBlank { "none" }+"\n\nOnly import scripts you trust.")
+      .setNeutralButton("View source") { _,_ ->
+        showSource("Script source",source) { previewImport(source) }
+      }.setNegativeButton("Cancel",null).setPositiveButton("Choose browsers") { _,_ ->
+        AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle("Assign browsers (can change later)")
           .setMultiChoiceItems(targets.map { browserName(it) }.toTypedArray(),selected) { _,i,checked -> selected[i]=checked }
-          .setNegativeButton("取消",null).setPositiveButton("确认导入") { _,_ ->
+          .setNegativeButton("Cancel",null).setPositiveButton("Import") { _,_ ->
             val edit = prefs.edit().putString("source:$id",source).remove("deleted:$id").putString("revision:$id",java.util.UUID.randomUUID().toString())
             targets.forEachIndexed { i,pkg -> if (selected[i]) edit.putBoolean("assigned:$pkg:$id",true).putBoolean("enabled:$pkg:$id",true) }
             edit.apply()
@@ -568,9 +568,9 @@ class ScriptManagerActivity : HubActivity() {
   }
   private fun ids() = prefs.all.keys.filter { it.startsWith("source:") }.map { it.removePrefix("source:") }.sorted()
   private fun deleteScript(id:String) {
-    AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle("删除脚本")
-      .setMessage("从 ScriptHub 和已同步浏览器删除 "+id.substringAfterLast(':')+"？")
-      .setNegativeButton("取消",null).setPositiveButton("删除") { _,_ ->
+    AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle("Delete script")
+      .setMessage("Delete "+id.substringAfterLast(':')+" from ScriptHub and synced browsers?")
+      .setNegativeButton("Cancel",null).setPositiveButton("Delete") { _,_ ->
         val edit=prefs.edit().remove("source:$id").remove("revision:$id").putBoolean("deleted:$id",true)
         for(key in prefs.all.keys) if((key.startsWith("assigned:") || key.startsWith("enabled:")) && key.substringAfter(':').substringAfter(':')==id) edit.remove(key)
         edit.apply(); refresh()
@@ -599,23 +599,23 @@ class ScriptManagerActivity : HubActivity() {
       setHorizontallyScrolling(false)
     }
     body.addView(editor,LinearLayout.LayoutParams(-1,minOf(dp(380),resources.displayMetrics.heightPixels/2)))
-    fun render() { info.text="第 ${page+1} / ${pages.size} 页"; editor.setText(pages[page]); editor.setSelection(0) }
+    fun render() { info.text="Page ${page+1} / ${pages.size}"; editor.setText(pages[page]); editor.setSelection(0) }
     fun move(delta:Int) { val next=page+delta; if(next in pages.indices) { pages[page]=editor.text.toString(); page=next; render() } }
     body.addView(LinearLayout(this).apply {
-      addView(action("上一页") { move(-1) },LinearLayout.LayoutParams(0,-2,1f))
-      addView(action("下一页") { move(1) },LinearLayout.LayoutParams(0,-2,1f))
+      addView(action("Previous") { move(-1) },LinearLayout.LayoutParams(0,-2,1f))
+      addView(action("Next") { move(1) },LinearLayout.LayoutParams(0,-2,1f))
     })
     render()
-    val dialog=AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle("编辑脚本").setView(body)
-      .setNegativeButton("取消",null).setPositiveButton("保存",null).create()
+    val dialog=AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle("Edit script").setView(body)
+      .setNegativeButton("Cancel",null).setPositiveButton("Save",null).create()
     dialog.setOnShowListener {
       dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
         pages[page]=editor.text.toString()
         val source=pages.joinToString("")
         if(backupId(source)!=id) {
-          Toast.makeText(this,"脚本无效、超出大小限制或标识已改变",Toast.LENGTH_LONG).show()
+          Toast.makeText(this,"Script is invalid, too large, or its identity changed",Toast.LENGTH_LONG).show()
         } else if(prefs.getString("source:$id",null)!=original) {
-          Toast.makeText(this,"脚本已发生变化，请重新打开编辑",Toast.LENGTH_LONG).show()
+          Toast.makeText(this,"Script changed; reopen the editor",Toast.LENGTH_LONG).show()
         } else {
           prefs.edit().putString("source:$id",source).putString("revision:$id",java.util.UUID.randomUUID().toString()).apply()
           dialog.dismiss(); refresh()
@@ -627,7 +627,7 @@ class ScriptManagerActivity : HubActivity() {
   }
   private val gesturePrefs by lazy { getSharedPreferences("scripthub_ui",0) }
   private fun gestureSettings() {
-    val options=arrayOf("编辑脚本","删除脚本","关闭手势")
+    val options=arrayOf("Edit script","Delete script","No gesture")
     val values=arrayOf("edit","delete","none")
     val body=column().apply { setPadding(dp(20),dp(8),dp(20),dp(8)) }
     fun picker(title:String,key:String,fallback:String):Spinner {
@@ -638,11 +638,11 @@ class ScriptManagerActivity : HubActivity() {
         body.addView(this,LinearLayout.LayoutParams(-1,dp(52)))
       }
     }
-    val left=picker("左滑","swipe_left","edit")
-    val right=picker("右滑","swipe_right","delete")
-    AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle("手势设置").setView(body)
-      .setNeutralButton("恢复默认") { _,_ -> gesturePrefs.edit().remove("swipe_left").remove("swipe_right").apply(); refresh() }
-      .setNegativeButton("取消",null).setPositiveButton("保存") { _,_ ->
+    val left=picker("Swipe left","swipe_left","edit")
+    val right=picker("Swipe right","swipe_right","delete")
+    AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle("Gesture settings").setView(body)
+      .setNeutralButton("Restore defaults") { _,_ -> gesturePrefs.edit().remove("swipe_left").remove("swipe_right").apply(); refresh() }
+      .setNegativeButton("Cancel",null).setPositiveButton("Save") { _,_ ->
         gesturePrefs.edit().putString("swipe_left",values[left.selectedItemPosition]).putString("swipe_right",values[right.selectedItemPosition]).apply()
         refresh()
       }.show()
@@ -683,7 +683,7 @@ class ScriptManagerActivity : HubActivity() {
       if(kind=="none") return
       val button=Button(this).apply {
         visibility=View.INVISIBLE; stateListAnimator=null; elevation=0f; translationZ=0f
-        text=if(kind=="delete") "删除" else "编辑"
+        text=if(kind=="delete") "Delete" else "Edit"
         setTextColor(Color.WHITE)
         backgroundTintList=null
         background=touch(if(kind=="delete") destructive else accent,0)
@@ -752,8 +752,8 @@ class ScriptManagerActivity : HubActivity() {
     if (inRepository) return
     list.removeAllViews()
     inventory.clear()
-    heading.text = if (browserTab) "浏览器" else "脚本库"
-    search.hint = if (browserTab) "搜索名称或包名" else "搜索脚本或命名空间"
+    heading.text = if (browserTab) "Browsers" else "Scripts"
+    search.hint = if (browserTab) "Search name or package" else "Search script or namespace"
     segments.visibility = if (browserTab) View.GONE else View.VISIBLE
     for (i in 0 until segments.childCount) {
       val selected = i == filterIndex
@@ -769,8 +769,8 @@ class ScriptManagerActivity : HubActivity() {
     val ids = ids()
     val active = ids.filter { id -> browsers.any { enabled(it,id) } }.toSet()
     summary.text = if (browserTab)
-        "共 ${browsers.size} 个  ·  已同步 ${browsers.count { prefs.contains("inventory:$it") }} 个"
-        else "共 ${ids.size} 个脚本  ·  已启用 ${active.size} 个  ·  ${browsers.size} 个浏览器"
+        "${browsers.size} total  ·  ${browsers.count { prefs.contains("inventory:$it") }} synced"
+        else "${ids.size} scripts  ·  ${active.size} enabled  ·  ${browsers.size} browsers"
     val q = search.text.toString().trim()
     val group = column().apply {
       background = panel(surface,18)
@@ -789,19 +789,19 @@ class ScriptManagerActivity : HubActivity() {
               .getOrElse { Glyph("globe",accent) })
         }
         val synced = prefs.contains("inventory:$pkg")
-        val detail = "启用 ${ids.count { enabled(pkg,it) }} 个脚本  ·  " + if (synced) "已同步" else "尚未同步"
+        val detail = "${ids.count { enabled(pkg,it) }} scripts enabled  ·  " + if (synced) "Synced" else "Not synced"
         val open = expandedBrowser == pkg
         addItem(entry(name,detail,icon,open,{ expandedBrowser = if (open) null else pkg }) {
-          addView(label(pkg + if (synced) "" else "\n请检查 LSPosed 作用域",13f).apply {
+          addView(label(pkg + if (synced) "" else "\nCheck the LSPosed scope",13f).apply {
             setPadding(dp(16),dp(12),dp(16),dp(8))
           })
           for (id in ids) addView(switchFor(pkg,id,id.substringAfterLast(':')),full())
           addView(rule(14))
           val actions = row()
           packageManager.getLaunchIntentForPackage(pkg)?.let { launch ->
-            actions.addView(action("打开浏览器") { startActivity(launch) },weight())
+            actions.addView(action("Open browser") { startActivity(launch) },weight())
           }
-          actions.addView(action("适配日志") { openLogs() },weight())
+          actions.addView(action("Compat log") { openLogs() },weight())
           addView(actions,full())
         })
       }
@@ -814,7 +814,7 @@ class ScriptManagerActivity : HubActivity() {
             ?.substringAfter("@version")?.trim()
         val name = id.substringAfterLast(':')
         val count = browsers.count { enabled(it,id) }
-        val detail = (if (count == 0) "未启用" else "已在 $count 个浏览器启用") +
+        val detail = (if (count == 0) "Disabled" else "Enabled in $count browsers") +
             "  ·  " + (version?.let { "v$it" } ?: id.substringBeforeLast(':'))
         val open = expandedScript == id
         val item = entry(name,detail,scriptIcon(id),open,{ expandedScript = if (open) null else id }) {
@@ -823,16 +823,16 @@ class ScriptManagerActivity : HubActivity() {
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(dp(16),dp(12),dp(16),dp(4))
           })
-          if (browsers.isEmpty()) addView(label("尚未发现可分配的浏览器").apply {
+          if (browsers.isEmpty()) addView(label("No browsers available to assign").apply {
             setPadding(dp(16),dp(12),dp(16),dp(12))
           })
           for (pkg in browsers) addView(switchFor(pkg,id,browserName(pkg) +
-              if (installed(pkg,id)) " · 已安装" else " · 分配"),full())
+              if (installed(pkg,id)) " · installed" else " · assigned"),full())
           addView(rule(14))
           val actions = row()
-          actions.addView(action("查看源码") { showSource(name,source) },weight())
-          actions.addView(action("编辑") { editScript(id) },weight())
-          actions.addView(action("删除") { deleteScript(id) }.apply { setTextColor(destructive) },weight())
+          actions.addView(action("View source") { showSource(name,source) },weight())
+          actions.addView(action("Edit") { editScript(id) },weight())
+          actions.addView(action("Delete") { deleteScript(id) }.apply { setTextColor(destructive) },weight())
           addView(actions,full())
         }
         addItem(swipeCard(id,item))
@@ -850,19 +850,19 @@ class ScriptManagerActivity : HubActivity() {
         scaleType = ImageView.ScaleType.CENTER
       },LinearLayout.LayoutParams(dp(60),dp(60)))
       empty.addView(label(when {
-        filtered -> "没有匹配结果"
-        browserTab -> "未发现浏览器"
-        else -> "还没有脚本"
+        filtered -> "No matches"
+        browserTab -> "No browsers found"
+        else -> "No scripts yet"
       },19f,true).apply { gravity = Gravity.CENTER },full(15,5))
       empty.addView(label(when {
-        filtered -> "试试其他关键词或清除筛选"
-        browserTab -> "安装浏览器后，检查 LSPosed 作用域"
-        else -> "通过链接或本地文件添加第一个脚本"
+        filtered -> "Try another keyword or clear the filter"
+        browserTab -> "Install a browser, then check the LSPosed scope"
+        else -> "Add your first script from a link or local file"
       }).apply { gravity = Gravity.CENTER },full(0,12))
       empty.addView(action(when {
-        filtered -> "清除筛选"
-        browserTab -> "查看日志"
-        else -> "导入脚本"
+        filtered -> "Clear filter"
+        browserTab -> "View logs"
+        else -> "Import scripts"
       }) {
         when {
           filtered -> { filterIndex = 0; search.setText(""); refresh() }

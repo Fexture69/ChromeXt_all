@@ -40,29 +40,29 @@ internal class RepositoryPanel(
   private val filters = host.row()
   private val status = host.label("", 13f)
   private val results = ListView(host)
-  private val previous = host.action("上一页") { load(page - 1) }
-  private val next = host.action("下一页") { load(page + 1) }
-  private val retry = host.action("重试") { load(page) }
+  private val previous = host.action("Previous") { load(page - 1) }
+  private val next = host.action("Next") { load(page + 1) }
+  private val retry = host.action("Retry") { load(page) }
 
   init {
     with(host) {
       view.isFocusableInTouchMode = true
       view.setPadding(dp(18), dp(8), dp(18), 0)
       val heading = row()
-      heading.addView(label("仓库", 31f, true), weight())
-      heading.addView(action("自定义") { manageSources() }.apply {
+      heading.addView(label("Repository", 31f, true), weight())
+      heading.addView(action("Custom") { manageSources() }.apply {
         background = touch(Color.TRANSPARENT)
-        contentDescription = "管理自定义来源"
+        contentDescription = "Manage custom sources"
       }, LinearLayout.LayoutParams(-2, -2))
-      heading.addView(action("站点目录") { directory() }.apply {
+      heading.addView(action("Site directory") { directory() }.apply {
         background = touch(Color.TRANSPARENT)
       }, LinearLayout.LayoutParams(-2, -2))
-      heading.addView(tool("refresh", "刷新仓库") { load(page) })
+      heading.addView(tool("refresh", "Refresh repository") { load(page) })
       view.addView(heading, full(0, 10))
 
       val box = row().apply { background = panel(soft, 12) }
       input.apply {
-        hint = "搜索脚本或仓库"
+        hint = "Search scripts or repositories"
         setSingleLine(true)
         imeOptions = EditorInfo.IME_ACTION_SEARCH
         this.filters = arrayOf(InputFilter.LengthFilter(120))
@@ -82,11 +82,11 @@ internal class RepositoryPanel(
         }
       }
       box.addView(input, weight())
-      box.addView(tool("clear", "清空并浏览热门", muted) {
+      box.addView(tool("clear", "Clear and browse popular", muted) {
         input.setText("")
         submit()
       })
-      box.addView(tool("search", "搜索仓库") { submit() })
+      box.addView(tool("search", "Search repositories") { submit() })
       view.addView(box, full(0, 10))
       view.addView(HorizontalScrollView(host).apply {
         isHorizontalScrollBarEnabled = false
@@ -117,7 +117,7 @@ internal class RepositoryPanel(
     filters.removeAllViews()
     (listOf<RepositorySource?>(null) + choices).forEach { source ->
       val active = selected == source
-      val chip = label(source?.title ?: "综合", 14f, active).apply {
+      val chip = label(source?.title ?: "All", 14f, active).apply {
         gravity = Gravity.CENTER
         setPadding(dp(14), dp(10), dp(14), dp(10))
         minHeight = dp(40)
@@ -160,15 +160,15 @@ internal class RepositoryPanel(
     var hasNext = false
     var pending = sources.size
     fun update() {
-      val title = if (term.isBlank()) (if (selected is CustomSource) "全部" else "热门") else "“${term.take(14)}”"
+      val title = if (term.isBlank()) (if (selected is CustomSource) "All" else "Popular") else "“${term.take(14)}”"
       val progress = when {
-        pending > 0 -> "正在查询 $pending 个来源…"
-        items.isEmpty() && errors.size == sources.size -> "加载失败"
-        items.isEmpty() -> "暂无结果"
-        else -> "${items.size} 条"
+        pending > 0 -> "Querying $pending sources…"
+        items.isEmpty() && errors.size == sources.size -> "Load failed"
+        items.isEmpty() -> "No results"
+        else -> "${items.size} results"
       }
-      val warning = if (errors.isEmpty()) "" else " · ${errors.size} 个来源异常 ›"
-      status.text = "$title · 第 $page 页 · $progress$warning"
+      val warning = if (errors.isEmpty()) "" else " · ${errors.size} sources failed ›"
+      status.text = "$title · page $page · $progress$warning"
       previous.visibility = if (page > 1) View.VISIBLE else View.GONE
       next.visibility = if (pending == 0 && hasNext) View.VISIBLE else View.GONE
       retry.visibility = if (pending == 0 && errors.isNotEmpty()) View.VISIBLE else View.GONE
@@ -185,7 +185,7 @@ internal class RepositoryPanel(
             items.addAll(it)
             viewAdapter.notifyDataSetChanged()
           }.onFailure {
-            val reason = if (it is IllegalStateException) it.message else "网络或数据格式异常"
+            val reason = if (it is IllegalStateException) it.message else "Network or data format error"
             errors.add("${source.title} · $reason")
           }
           update()
@@ -195,24 +195,24 @@ internal class RepositoryPanel(
   }
 
   private fun showErrors() {
-    AlertDialog.Builder(host, R.style.ScriptHubDialog).setTitle("未加载的来源")
-        .setMessage(errors.joinToString("\n")).setNegativeButton("关闭", null)
-        .setNeutralButton("站点目录") { _, _ -> directory() }
-        .setPositiveButton("重试") { _, _ -> load(page) }.show()
+    AlertDialog.Builder(host, R.style.ScriptHubDialog).setTitle("Sources not loaded")
+        .setMessage(errors.joinToString("\n")).setNegativeButton("Close", null)
+        .setNeutralButton("Site directory") { _, _ -> directory() }
+        .setPositiveButton("Retry") { _, _ -> load(page) }.show()
   }
 
   private fun open(url: String) {
     runCatching { host.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-        .onFailure { Toast.makeText(host, "没有可用浏览器", Toast.LENGTH_SHORT).show() }
+        .onFailure { Toast.makeText(host, "No browser available", Toast.LENGTH_SHORT).show() }
   }
 
   private fun manageSources() {
     if (custom.isEmpty()) { editSource(null); return }
-    val rows = custom.map { it.title + if (it.combined) "  ·  参与综合搜索" else "  ·  单独搜索" }
-    AlertDialog.Builder(host, R.style.ScriptHubDialog).setTitle("自定义来源")
+    val rows = custom.map { it.title + if (it.combined) "  ·  in combined search" else "  ·  separate search" }
+    AlertDialog.Builder(host, R.style.ScriptHubDialog).setTitle("Custom sources")
         .setItems(rows.toTypedArray()) { _, i -> editSource(custom[i]) }
-        .setPositiveButton("添加来源") { _, _ -> editSource(null) }
-        .setNegativeButton("关闭", null).show()
+        .setPositiveButton("Add source") { _, _ -> editSource(null) }
+        .setNegativeButton("Close", null).show()
   }
 
   private fun editSource(original: CustomSource?) {
@@ -227,12 +227,12 @@ internal class RepositoryPanel(
       this.filters = arrayOf(InputFilter.LengthFilter(limit))
       setText(value.orEmpty())
     }
-    val name = field("来源名称", original?.title, 32)
+    val name = field("Source name", original?.title, 32)
     val address = field("https://…", original?.address, 2048).apply {
       inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
     }
     val combined = CheckBox(context).apply {
-      text = "参与综合搜索"
+      text = "Include in combined search"
       setTextColor(host.ink)
       isChecked = original?.combined == true
     }
@@ -240,21 +240,21 @@ internal class RepositoryPanel(
       setPadding(host.dp(22), host.dp(8), host.dp(22), host.dp(8))
       addView(name, host.full(6))
       addView(address, host.full(10, 10))
-      addView(host.label("支持 GitHub / GitLab 仓库、JSON 列表、带 .user.js 链接的网页或脚本直链。", 13f))
-      addView(host.label("搜索模板可用 {q} 代表关键词、{page} 代表页码。无 {q} 时在本地筛选。", 13f), host.full(8))
+      addView(host.label("Supports GitHub / GitLab repositories, JSON lists, pages with .user.js links, or direct script links.", 13f))
+      addView(host.label("In search templates {q} is the keyword and {page} the page number. Without {q} results are filtered locally.", 13f), host.full(8))
       addView(combined, host.full(8))
-      addView(host.label("含 {q} 的地址会将搜索词发送给该来源。请勿填写密钥或密码。", 12f))
+      addView(host.label("Addresses containing {q} send the keyword to that source. Never put keys or passwords here.", 12f))
     }
     val builder = AlertDialog.Builder(host, R.style.ScriptHubDialog)
-        .setTitle(if (original == null) "添加自定义来源" else "编辑自定义来源")
+        .setTitle(if (original == null) "Add custom source" else "Edit custom source")
         .setView(ScrollView(context).apply { addView(form) })
-        .setNegativeButton("取消", null).setPositiveButton("保存", null)
-    if (original != null) builder.setNeutralButton("删除", null)
+        .setNegativeButton("Cancel", null).setPositiveButton("Save", null)
+    if (original != null) builder.setNeutralButton("Delete", null)
     val dialog = builder.show()
     if (original != null) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-      AlertDialog.Builder(host, R.style.ScriptHubDialog).setTitle("删除「${original.title}」？")
-          .setMessage("已导入的脚本会保留。").setNegativeButton("取消", null)
-          .setPositiveButton("删除") { _, _ ->
+      AlertDialog.Builder(host, R.style.ScriptHubDialog).setTitle("Delete \"${original.title}\"?")
+          .setMessage("Imported scripts are kept.").setNegativeButton("Cancel", null)
+          .setPositiveButton("Delete") { _, _ ->
             dialog.dismiss()
             custom.remove(original)
             saveSources(if (selected == original) null else selected)
@@ -263,12 +263,12 @@ internal class RepositoryPanel(
     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
       val title = name.text.toString().trim()
       val url = address.text.toString().trim()
-      if (title.isEmpty() || title == "综合" || choices.any { it != original && it.title.equals(title, true) }) {
-        name.error = if (title.isEmpty()) "请输入名称" else "名称已被使用"
+      if (title.isEmpty() || title == "All" || choices.any { it != original && it.title.equals(title, true) }) {
+        name.error = if (title.isEmpty()) "Enter a name" else "Name already in use"
         return@setOnClickListener
       }
       if (custom.any { it != original && it.address == url }) {
-        address.error = "该地址已添加"
+        address.error = "Address already added"
         return@setOnClickListener
       }
       val source = try {
@@ -301,31 +301,31 @@ internal class RepositoryPanel(
     val sites = custom.map { it.title to it.url(term) } + CatalogSource.entries.map { it.title to it.pageUrl(term) } + topics + listOf(
         "GitHub Gist" to "https://gist.github.com/search?l=JavaScript&q=%22%3D%3DUserScript%3D%3D%22+$encoded",
         "Userscript.Zone" to "https://www.userscript.zone/search?q=$encoded",
-        "X 浏览器 · 手机脚本" to "https://www.xbext.com/user-scripts/",
+        "X Browser · mobile scripts" to "https://www.xbext.com/user-scripts/",
         "Awesome Userscripts" to "https://github.com/awesome-scripts/awesome-userscripts",
-        "茂茂 · 油猴插件库" to "https://github.com/maomao1996/tampermonkey-scripts",
-        "SharedBench · 用户脚本" to "https://github.com/SharedBench/userscripts"
+        "Maomao · Tampermonkey scripts" to "https://github.com/maomao1996/tampermonkey-scripts",
+        "SharedBench · userscripts" to "https://github.com/SharedBench/userscripts"
     )
-    AlertDialog.Builder(host, R.style.ScriptHubDialog).setTitle("用浏览器打开")
+    AlertDialog.Builder(host, R.style.ScriptHubDialog).setTitle("Open in a browser")
         .setItems(sites.map { it.first }.toTypedArray()) { _, i -> open(sites[i].second) }
-        .setNegativeButton("取消", null).show()
+        .setNegativeButton("Cancel", null).show()
   }
 
   private fun details(item: CatalogItem) {
     val url = item.download
-    val target = if (item.source is CustomSource && url != null && url != item.page) "下载地址\n$url" else ""
+    val target = if (item.source is CustomSource && url != null && url != item.page) "Download address\n$url" else ""
     AlertDialog.Builder(host, R.style.ScriptHubDialog).setTitle(item.title)
         .setMessage(listOf(item.source.title, item.detail, item.page, target).filter { it.isNotBlank() }.joinToString("\n\n"))
-        .setNegativeButton("取消", null)
-        .setNeutralButton("原网页") { _, _ -> open(item.page) }
-        .setPositiveButton(if (url == null) "查看脚本" else "预览导入") { _, _ ->
+        .setNegativeButton("Cancel", null)
+        .setNeutralButton("Original page") { _, _ -> open(item.page) }
+        .setPositiveButton(if (url == null) "View scripts" else "Preview import") { _, _ ->
           if (url == null) browse(item) else download(url)
         }.show()
   }
 
   private fun browse(repo: CatalogItem) {
-    val progress = AlertDialog.Builder(host, R.style.ScriptHubDialog).setMessage("正在查找 .user.js…")
-        .setNegativeButton("取消", null).show()
+    val progress = AlertDialog.Builder(host, R.style.ScriptHubDialog).setMessage("Looking for .user.js…")
+        .setNegativeButton("Cancel", null).show()
     val job = workers.submit {
       val response = runCatching { ScriptCatalog.files(repo) }
       host.runOnUiThread {
@@ -333,10 +333,10 @@ internal class RepositoryPanel(
         progress.dismiss()
         val files = response.getOrNull().orEmpty()
         val dialog = AlertDialog.Builder(host, R.style.ScriptHubDialog).setTitle(repo.title)
-            .setNegativeButton("关闭", null).setNeutralButton("原网页") { _, _ -> open(repo.page) }
+            .setNegativeButton("Close", null).setNeutralButton("Original page") { _, _ -> open(repo.page) }
         if (files.isEmpty()) {
-          dialog.setMessage(if (response.isFailure) "无法读取目录，请打开原网页查看。"
-              else "当前目录未找到 .user.js 文件，可打开原网页查看完整仓库。")
+          dialog.setMessage(if (response.isFailure) "Cannot read the directory; open the original page."
+              else "No .user.js files in this directory; open the original page for the full repository.")
         } else {
           dialog.setItems(files.map { it.title }.toTypedArray()) { _, i -> details(files[i]) }
         }
@@ -360,7 +360,7 @@ internal class RepositoryPanel(
       }
       val item = items[position]
       (card.getChildAt(0) as TextView).text = item.source.title +
-          if (item.download == null) "  ·  代码仓库" else "  ·  用户脚本"
+          if (item.download == null) "  ·  code repository" else "  ·  userscript"
       (card.getChildAt(1) as TextView).text = item.title
       (card.getChildAt(2) as TextView).apply {
         text = item.detail

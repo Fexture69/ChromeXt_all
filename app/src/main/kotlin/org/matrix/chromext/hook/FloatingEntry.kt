@@ -170,7 +170,7 @@ object FloatingEntryHook : BaseHook() {
       }
     }
     button.apply {
-      contentDescription = "ScriptHub 菜单，长按拖动"
+      contentDescription = "ScriptHub menu, long-press to drag"
       elevation = dp(webView, 8).toFloat()
       setOnClickListener { if (onClick != null) onClick(this) else showMenu(this, webView) }
     }
@@ -383,11 +383,11 @@ object FloatingEntryHook : BaseHook() {
     val safeUrl = url?.substringBefore("?")?.substringBefore("#")
     Log.d("Quark floating menu opened; url=$safeUrl; userscript=${isUserScript(url)}")
     val menu = PopupMenu(anchor.context, anchor)
-    menu.menu.add(0, MENU_MANAGE, 0, "脚本管理")
-    menu.menu.add(0, MENU_INSTALL, 1, "安装当前脚本")
-    menu.menu.add(0, MENU_CONSOLE, 2, "开发者控制台")
-    menu.menu.add(0, MENU_TEST, 3, "JavaScript 执行测试")
-    menu.menu.add(0, MENU_WEB_MANAGE, 4, "网页脚本管理")
+    menu.menu.add(0, MENU_MANAGE, 0, "Script manager")
+    menu.menu.add(0, MENU_INSTALL, 1, "Install current script")
+    menu.menu.add(0, MENU_CONSOLE, 2, "Developer console")
+    menu.menu.add(0, MENU_TEST, 3, "JavaScript execution test")
+    menu.menu.add(0, MENU_WEB_MANAGE, 4, "Web script manager")
     menu.setOnMenuItemClickListener { item ->
       Log.i("Quark floating menu action clicked: ${item.title}; url=$safeUrl")
       when (item.itemId) {

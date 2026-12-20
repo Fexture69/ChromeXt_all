@@ -367,7 +367,7 @@ object PageMenuHook : BaseHook() {
           }
           for (i in 0..3) items.removeLast()
           if (ChromeFloatingEntry.supports(ctx.packageName)) {
-            menu.add(0, R.id.cx_native_settings_id, 0, "ChromeXt 设置")
+            menu.add(0, R.id.cx_native_settings_id, 0, "ChromeXt settings")
           }
         }
 
@@ -572,7 +572,7 @@ object PageMenuHook : BaseHook() {
             }
             val resources = runCatching { Resource.moduleResources(ctx) }.getOrNull()
             val title = runCatching { resources?.getString(titleId) }.getOrNull() ?: when (titleId) {
-              R.string.cx_native_settings_title -> "ChromeXt 设置"
+              R.string.cx_native_settings_title -> "ChromeXt settings"
               R.string.main_menu_extension -> "Extensions"
               R.string.main_menu_install_script -> "Install UserScript"
               R.string.main_menu_developer_tools -> "Developer tools"
