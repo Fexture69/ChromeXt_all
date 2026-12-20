@@ -20,8 +20,8 @@ jobs:
         java-version: '21'
         distribution: 'temurin'
 
-    - name: Build debug
-      run: ./gradlew app:assembleDebug
+    - name: Test catalog and build debug
+      run: ./gradlew app:testDebugUnitTest app:assembleDebug
 
     - name: Build release
       if: ${{ ( github.event_name != 'pull_request' && github.ref == 'refs/heads/master' ) || github.ref_type == 'tag' }}

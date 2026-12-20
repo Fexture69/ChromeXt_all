@@ -23,7 +23,10 @@ class ScriptManagerActivity : HubActivity() {
   private lateinit var segments: LinearLayout
   private lateinit var scroll: ScrollView
   private val navButtons = mutableListOf<LinearLayout>()
-  private val icons = listOf("file", "globe", "log", "refresh")
+  private val icons = listOf("file", "globe", "log", "repository")
+
+  private var repository: RepositoryPanel? = null
+  private var inRepository = false
 
   override fun onCreate(state: Bundle?) {
     super.onCreate(state)
@@ -45,6 +48,7 @@ class ScriptManagerActivity : HubActivity() {
       addView(label("ScriptHub",16f,true).apply { setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END },weight())
       setOnClickListener {
         PolicyPublisher.request()
+        refresh()
         Toast.makeText(context, "v" + BuildConfig.VERSION_NAME + " · " + PolicyPublisher.status,
             Toast.LENGTH_LONG).show()
       }
@@ -101,7 +105,9 @@ class ScriptManagerActivity : HubActivity() {
       isFocusableInTouchMode = true
       addView(body)
     }
-    root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+    val pages = FrameLayout(this)
+    pages.addView(scroll)
+    root.addView(pages,LinearLayout.LayoutParams(-1,0,1f))
     root.addView(rule())
     val nav = row().apply {
       setBackgroundColor(surface)
@@ -122,6 +128,7 @@ class ScriptManagerActivity : HubActivity() {
       nav.addView(item,weight())
     }
     fun selectTab(browsers: Boolean) {
+      leaveRepository()
       browserTab = browsers
       if (search.text.isNotEmpty()) search.setText("") else refresh()
       scroll.scrollTo(0,0)
@@ -129,11 +136,19 @@ class ScriptManagerActivity : HubActivity() {
     tab("脚本") { selectTab(false) }
     tab("浏览器") { selectTab(true) }
     tab("日志") { openLogs() }
-    tab("刷新") {
-      PolicyPublisher.request()
+    fun showRepository(saved: Bundle?) {
+      if (inRepository) return
+      inRepository = true
+      scroll.visibility = View.GONE
+      val panel = repository ?: RepositoryPanel(this, saved, ::downloadScript).also {
+        repository = it
+        pages.addView(it.view)
+      }
+      panel.view.visibility = View.VISIBLE
+      panel.view.requestFocus()
       refresh()
-      Toast.makeText(this,"已刷新",Toast.LENGTH_SHORT).show()
     }
+    tab("仓库") { showRepository(null) }
     root.addView(nav, full())
     search.addTextChangedListener(object : android.text.TextWatcher {
       override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -144,7 +159,27 @@ class ScriptManagerActivity : HubActivity() {
       override fun afterTextChanged(s: android.text.Editable?) {}
     })
     mount(root)
+    if (state?.getBoolean("repository") == true) showRepository(state) else scroll.requestFocus()
+  }
+
+  private fun leaveRepository() {
+    if (!inRepository) return
+    inRepository = false
+    repository?.view?.visibility = View.GONE
+    scroll.visibility = View.VISIBLE
     scroll.requestFocus()
+  }
+
+  @Deprecated("Legacy Activity back handling")
+  override fun onBackPressed() {
+    if (!inRepository) { super.onBackPressed(); return }
+    leaveRepository()
+    refresh()
+  }
+
+  override fun onDestroy() {
+    repository?.close()
+    super.onDestroy()
   }
 
   private fun openLogs() = startActivity(Intent(this,DiagnosticsActivity::class.java))
@@ -155,6 +190,8 @@ class ScriptManagerActivity : HubActivity() {
   override fun onSaveInstanceState(outState: Bundle) {
     super.onSaveInstanceState(outState)
     // Keep large backup contents out of the Activity state Binder transaction.
+    outState.putBoolean("repository",inRepository)
+    if (inRepository) repository?.save(outState)
     outState.putBoolean("browsers",browserTab)
     outState.putInt("filter",filterIndex)
     outState.putString("expandedBrowser",expandedBrowser)
@@ -268,7 +305,7 @@ class ScriptManagerActivity : HubActivity() {
             }
             edit.apply()
             org.matrix.chromext.utils.LogRecorder.writeLocal(this,"INFO","[CX-IMPORT] local backup imported $count scripts")
-            browserTab=false; filterIndex=0; search.setText(""); refresh(); scroll.scrollTo(0,0)
+            leaveRepository(); browserTab=false; filterIndex=0; search.setText(""); refresh(); scroll.scrollTo(0,0)
             Toast.makeText(this,"已导入 $count 个脚本，请选择适用浏览器",Toast.LENGTH_LONG).show()
           }.show()
       }
@@ -313,7 +350,7 @@ class ScriptManagerActivity : HubActivity() {
         targets.add("https://update.$fork/scripts/$id/script.user.js")
       }
     } else if(host=="scriptcat.org" || host=="www.scriptcat.org") {
-      val i=parts.indexOf("script")
+      val i=parts.indexOfFirst { it == "script" || it == "script-show-page" }
       val id=parts.getOrNull(i+1)?.takeIf { i>=0 && it.isNotEmpty() && it.all(Char::isDigit) }
       if(id!=null) targets.add("https://scriptcat.org/scripts/code/$id/script.user.js")
     } else if(host=="github.com" && parts.size>=5 && parts[2] in listOf("blob","raw")) {
@@ -481,7 +518,7 @@ class ScriptManagerActivity : HubActivity() {
             targets.forEachIndexed { i,pkg -> if (selected[i]) edit.putBoolean("assigned:$pkg:$id",true).putBoolean("enabled:$pkg:$id",true) }
             edit.apply()
             org.matrix.chromext.utils.LogRecorder.writeLocal(this,"INFO","[CX-IMPORT] saved script: $id")
-            browserTab=false; filterIndex=0; search.setText(""); refresh(); scroll.scrollTo(0,0)
+            leaveRepository(); browserTab=false; filterIndex=0; search.setText(""); refresh(); scroll.scrollTo(0,0)
           }.show()
       }.show()
   }
@@ -705,6 +742,14 @@ class ScriptManagerActivity : HubActivity() {
 
   private fun refresh() {
     if (!::list.isInitialized) return
+    navButtons.forEachIndexed { i, button ->
+      val active = i == (if (inRepository) 3 else if (browserTab) 1 else 0)
+      val color = if (active) accent else muted
+      (button.getChildAt(0) as ImageView).setImageDrawable(Glyph(icons[i],color))
+      (button.getChildAt(1) as TextView).setTextColor(color)
+      button.isSelected = active
+    }
+    if (inRepository) return
     list.removeAllViews()
     inventory.clear()
     heading.text = if (browserTab) "浏览器" else "脚本库"
@@ -719,13 +764,6 @@ class ScriptManagerActivity : HubActivity() {
         background = panel(if (selected) tone("#FFFFFF","#636366") else Color.TRANSPARENT,9)
         elevation = if (selected) dp(1).toFloat() else 0f
       }
-    }
-    navButtons.forEachIndexed { i, button ->
-      val active = i == (if (browserTab) 1 else 0)
-      val color = if (active) accent else muted
-      (button.getChildAt(0) as ImageView).setImageDrawable(Glyph(icons[i],color))
-      (button.getChildAt(1) as TextView).setTextColor(color)
-      button.isSelected = active
     }
     val browsers = browsers()
     val ids = ids()

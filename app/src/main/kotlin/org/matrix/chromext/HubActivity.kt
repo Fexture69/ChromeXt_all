@@ -18,31 +18,31 @@ abstract class HubActivity : Activity() {
   protected val dark get() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
   protected fun tone(light: String, night: String) = Color.parseColor(if (dark) night else light)
   protected val canvasColor get() = tone("#F2F2F7", "#000000")
-  protected val surface get() = tone("#FFFFFF", "#1C1C1E")
-  protected val soft get() = tone("#E4E4EA", "#2C2C2E")
-  protected val ink get() = tone("#101012", "#F9F9FB")
-  protected val muted get() = tone("#686870", "#AEAEB2")
-  protected val accent get() = tone("#0068DC", "#409CFF")
-  protected val primaryFill get() = tone("#0069DD", "#006BDF")
+  internal val surface get() = tone("#FFFFFF", "#1C1C1E")
+  internal val soft get() = tone("#E4E4EA", "#2C2C2E")
+  internal val ink get() = tone("#101012", "#F9F9FB")
+  internal val muted get() = tone("#686870", "#AEAEB2")
+  internal val accent get() = tone("#0068DC", "#409CFF")
+  internal val primaryFill get() = tone("#0069DD", "#006BDF")
   protected val destructive get() = tone("#D92229", "#FF6961")
-  protected fun dp(n: Int) = (n * resources.displayMetrics.density + .5f).toInt()
-  protected fun panel(color: Int, radius: Int = 16) = GradientDrawable().apply {
+  internal fun dp(n: Int) = (n * resources.displayMetrics.density + .5f).toInt()
+  internal fun panel(color: Int, radius: Int = 16) = GradientDrawable().apply {
     setColor(color)
     cornerRadius = dp(radius).toFloat()
   }
-  protected fun touch(color: Int, radius: Int = 14) =
+  internal fun touch(color: Int, radius: Int = 14) =
       RippleDrawable(ColorStateList.valueOf(0x220A84FF), panel(color,radius), panel(Color.WHITE,radius))
-  protected fun label(value: String, size: Float = 14f, strong: Boolean = false) = TextView(this).apply {
+  internal fun label(value: String, size: Float = 14f, strong: Boolean = false) = TextView(this).apply {
     text = value
     textSize = size
     setTextColor(if (strong) ink else muted)
     includeFontPadding = false
     if (strong) setTypeface(null, Typeface.BOLD)
   }
-  protected fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-  protected fun row() = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-  protected fun weight() = LinearLayout.LayoutParams(0, -2, 1f)
-  protected fun full(top: Int = 0, bottom: Int = 0) = LinearLayout.LayoutParams(-1,-2).apply {
+  internal fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+  internal fun row() = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+  internal fun weight() = LinearLayout.LayoutParams(0, -2, 1f)
+  internal fun full(top: Int = 0, bottom: Int = 0) = LinearLayout.LayoutParams(-1,-2).apply {
     topMargin = dp(top)
     bottomMargin = dp(bottom)
   }
@@ -50,7 +50,7 @@ abstract class HubActivity : Activity() {
     setBackgroundColor(tone("#DADAE0", "#39393D"))
     layoutParams = LinearLayout.LayoutParams(-1, maxOf(1, dp(1)/2)).apply { marginStart = dp(inset) }
   }
-  protected fun action(value: String, run: () -> Unit) = Button(this).apply {
+  internal fun action(value: String, run: () -> Unit) = Button(this).apply {
     text = value
     textSize = 16f
     isAllCaps = false
@@ -67,7 +67,7 @@ abstract class HubActivity : Activity() {
     layoutParams = full(6,4)
     setOnClickListener { run() }
   }
-  protected fun tool(icon: String, name: String, color: Int = accent, run: () -> Unit) =
+  internal fun tool(icon: String, name: String, color: Int = accent, run: () -> Unit) =
       ImageButton(this).apply {
         contentDescription = name
         if (Build.VERSION.SDK_INT >= 26) tooltipText = name
@@ -127,6 +127,11 @@ abstract class HubActivity : Activity() {
         "code" -> { line(7f,7f,2f,12f); line(2f,12f,7f,17f); line(17f,7f,22f,12f); line(22f,12f,17f,17f); line(14f,4f,10f,20f) }
         "search" -> { c.drawCircle(10f,10f,6f,paint); line(14.5f,14.5f,20f,20f) }
         "globe" -> { c.drawCircle(12f,12f,9f,paint); c.drawOval(8f,3f,16f,21f,paint); line(3f,12f,21f,12f) }
+        "repository" -> {
+          c.drawRoundRect(2f,4f,22f,9f,1.8f,1.8f,paint)
+          line(4f,9f,4f,20f); line(4f,20f,20f,20f); line(20f,20f,20f,9f)
+          line(10f,13f,14f,13f)
+        }
         "refresh" -> { c.drawArc(4f,4f,20f,20f,35f,295f,false,paint); line(20f,4f,20f,10f); line(20f,10f,14f,10f) }
         "download","upload" -> {
           val down=kind=="download"; val y=if(down) 15f else 3f; val base=9f
