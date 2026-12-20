@@ -12,6 +12,7 @@ import org.matrix.chromext.utils.Log
 internal object EnhancementConfig {
   val keys = linkedMapOf(
       "restriction" to "关闭夸克网址限制检测（实验性）",
+      MslNetworkExtension.KEY to "网络直连（关闭 MSL，实验性）",
       "foxyDirect" to "网页直连（关闭 UC/U4 内置代理，实验性）",
       "cms" to "CMS 推广弹窗过滤",
       "web" to "网页推广弹窗过滤",
@@ -25,7 +26,7 @@ internal object EnhancementConfig {
   private const val APP = "org.matrix.chromext"
   private const val QUARK = "com.quark.browser"
   private const val REVISION = "revision:"
-  private val guarded = setOf("restriction", "foxyDirect")
+  private val guarded = setOf("restriction", "foxyDirect", MslNetworkExtension.KEY)
 
   @Volatile private var flags = emptyMap<String, Boolean>()
   @Volatile private var source = "未读取"
@@ -297,10 +298,16 @@ internal object EnhancementConfig {
           toggle.isChecked = false
 
           val direct = key == "foxyDirect"
-          AlertDialog.Builder(ctx).setTitle(if (direct) "确认开启网页直连？" else "确认开启网址限制绕过？")
-              .setMessage(if (direct)
+          val msl = key == MslNetworkExtension.KEY
+          AlertDialog.Builder(ctx).setTitle(when {
+            msl -> "确认关闭夸克 MSL 网络功能？"
+            direct -> "确认开启网页直连？"
+            else -> "确认开启网址限制绕过？"
+          }).setMessage(if (msl)
+                "使用夸克自己的网络初始化选项关闭 MSL，可能影响加速、连通性和风险提示。仅在可信网站测试。建议先关闭 Foxy 直连和网址限制选项。更改后请强制停止并重新打开夸克，关闭本选项并重启即可恢复。"
+              else if (direct)
                 "仅使用 UC/U4 内置的代理开关，独立于网址风险检测。可能影响夸克网页加速、流量或连通性。开启或关闭后请强制停止并重启夸克。建议先保持网址限制检测开关关闭，单独测试直连。"
-              else "实验性功能可能降低夸克自身的风险提示。仅用于你信任的网站。关闭后恢复模块对原生检测的干预；建议重新加载网页或重启夸克。系统安全浏览及 TLS 证书验证不由本开关关闭。")
+              else "实验性功能可能降低夸克自身的风险提示。仅用于你信任的网站。关闭后恢复夸克原生检测；建议重新加载网页或重启夸克。系统安全浏览及 TLS 证书验证不由本开关关闭。")
               .setNegativeButton("取消", null)
               .setPositiveButton("开启") { _, _ -> save(key, true); reload() }.show()
         } else { save(key, value); reload() }
@@ -313,13 +320,22 @@ internal object EnhancementConfig {
       })
     }
     body.addView(TextView(ctx).apply {
-      text = "新增增强默认关闭。网页直连开启或关闭后必须强制停止并重新打开夸克；未知版本先查看适配状态。重新扫描需要夸克运行；开启网页推广过滤或下载增强后也建议重新启动。已加载网页、已显示弹窗或下载任务不自动恢复。"
+      text = "新增增强默认关闭。切换 MSL 或 Foxy 后，请强制停止并重新打开夸克。可在适配状态中查看本次启动的设置调用和初始化参数。重新扫描需要夸克运行；开启网页推广过滤或下载增强后也建议重新启动。已加载网页、已显示弹窗或下载任务不自动恢复。"
     })
     render(state)
     button("刷新配置") { reload() }
     button("查看适配状态") {
-      val data = refresh(ctx)
-      AlertDialog.Builder(ctx).setTitle("适配与运行状态").setMessage(report(data)).setPositiveButton("完成", null).show()
+      var summary = report(refresh(ctx))
+      val dialog = AlertDialog.Builder(ctx).setTitle("适配与运行状态").setMessage(summary)
+          .setNeutralButton("复制状态") { _, _ ->
+            val service = ctx.getSystemService(android.content.ClipboardManager::class.java)
+            service.setPrimaryClip(android.content.ClipData.newPlainText("ScriptHub 适配状态", summary))
+            Log.toast(ctx, "已复制适配状态")
+          }.setNegativeButton("刷新", null).setPositiveButton("完成", null).show()
+      dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE).setOnClickListener {
+        summary = report(refresh(ctx))
+        dialog.setMessage(summary)
+      }
     }
     button("重新扫描适配目标") { call(ctx, "enhancement_scan"); Log.toast(ctx, "已请求扫描，请打开夸克"); reload() }
     val clipboard = ctx.getSystemService(android.content.ClipboardManager::class.java)
@@ -351,7 +367,7 @@ internal object EnhancementConfig {
                 FoxyDirectExtension.applySetting(false)
               }
               reload()
-              Log.toast(ctx, "已恢复；网址限制及网页直连需手动开启")
+              Log.toast(ctx, "已恢复，网址限制和两项直连需手动开启")
             }.onFailure { Log.toast(ctx, "无效配置") }
           }.show()
     }

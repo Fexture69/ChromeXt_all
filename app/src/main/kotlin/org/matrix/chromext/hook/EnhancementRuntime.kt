@@ -84,6 +84,7 @@ internal object EnhancementRuntime {
     if (started) return
     started = true
     app = application
+    MslNetworkExtension.install(application.classLoader)
     // Install a verified or cached UC/U4 profile before browser initialization.
     FoxyDirectExtension.applySetting(EnhancementConfig.enabled("foxyDirect"))
     runCatching { FoxyDirectExtension.initialize(application) }
@@ -126,6 +127,7 @@ internal object EnhancementRuntime {
           listOf("CMS 推广弹窗", "网页推广弹窗", "下载增强").forEach { remove(it) }
           lastConfig = emptyMap()
         }
+        states["网络直连（MSL）"] = MslNetworkExtension.status()
         states["网页直连（Foxy）"] = FoxyDirectExtension.status()
         if (SystemClock.elapsedRealtime() - lastHeartbeat >= 4000) {
           publish(application); lastHeartbeat = SystemClock.elapsedRealtime()
@@ -153,6 +155,7 @@ internal object EnhancementRuntime {
       EnhancedDownloads.install(loader) { member, setup -> group.add(member, setup) }
     } else remove("下载增强")
     if (force) {
+      MslNetworkExtension.install(loader)
       structuralScan(loader)
       remove("原生设置入口")
       install("原生设置入口") { group -> nativeSettings(loader, group) }
