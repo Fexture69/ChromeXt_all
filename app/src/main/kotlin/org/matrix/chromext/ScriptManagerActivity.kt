@@ -1,163 +1,153 @@
 package org.matrix.chromext
 
-import android.app.Activity
 import android.app.AlertDialog
-import android.os.Bundle
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.view.Gravity
 import android.view.View
-import android.view.WindowInsets
 import android.widget.*
 import org.json.JSONArray
 
-class ScriptManagerActivity : Activity() {
-  private lateinit var list: LinearLayout
-  private val stats = mutableListOf<TextView>()
-  private lateinit var search: EditText
+class ScriptManagerActivity : HubActivity() {
   private val prefs by lazy { getSharedPreferences("script_policy", 0) }
   private var browserTab = false
+  private var filterIndex = 0
+  private var expandedScript: String? = null
+  private var expandedBrowser: String? = null
+  private lateinit var list: LinearLayout
+  private lateinit var search: EditText
+  private lateinit var heading: TextView
+  private lateinit var summary: TextView
+  private lateinit var segments: LinearLayout
+  private lateinit var scroll: ScrollView
   private val navButtons = mutableListOf<LinearLayout>()
-  private val canvasColor get() = Color.parseColor(if(dark) "#101625" else "#F3F5FB")
-  private val soft get() = Color.parseColor(if(dark) "#263653" else "#E8EEFF")
-  private val dark get() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-  private val ink get() = Color.parseColor(if (dark) "#E8EAF2" else "#18243A")
-  private val muted get() = Color.parseColor(if (dark) "#AAB4C8" else "#607087")
-  private val surface get() = Color.parseColor(if (dark) "#222B3C" else "#FFFFFF")
-  private val accent get() = Color.parseColor(if (dark) "#9BB8FF" else "#345DC5")
-  private fun dp(n: Int) = (n * resources.displayMetrics.density + .5f).toInt()
-  private fun panel(color: Int, radius: Int = 16) = GradientDrawable().apply {
-    setColor(color); cornerRadius = dp(radius).toFloat()
-  }
-  private fun label(value: String, size: Float = 14f, strong: Boolean = false) = TextView(this).apply {
-    text = value; textSize = size; setTextColor(if (strong) ink else muted)
-    if (strong) setTypeface(null, Typeface.BOLD)
-  }
-  private fun action(value: String, run: () -> Unit) = Button(this).apply {
-    text = value; isAllCaps = false; textSize = 14f; setTextColor(accent)
-    stateListAnimator=null; backgroundTintList=null
-    background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22345DC5),panel(soft,12),null)
-    minHeight = dp(44); minimumHeight = dp(44); setPadding(dp(12),dp(8),dp(12),dp(8))
-    layoutParams = LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(8); bottomMargin = dp(4) }
-    setOnClickListener { run() }
-  }
+  private val icons = listOf("file", "globe", "log", "refresh")
 
-  private inner class Glyph(private val kind: String, private val color: Int): android.graphics.drawable.Drawable() {
-    private val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-      this.color=this@Glyph.color; style=android.graphics.Paint.Style.STROKE; strokeWidth=1.8f
-      strokeCap=android.graphics.Paint.Cap.ROUND; strokeJoin=android.graphics.Paint.Join.ROUND
-    }
-    override fun getIntrinsicWidth()=dp(22)
-    override fun getIntrinsicHeight()=dp(22)
-    override fun setAlpha(alpha: Int) { paint.alpha=alpha; invalidateSelf() }
-    override fun setColorFilter(filter: android.graphics.ColorFilter?) { paint.colorFilter=filter; invalidateSelf() }
-    override fun getOpacity()=android.graphics.PixelFormat.TRANSLUCENT
-    override fun draw(c: android.graphics.Canvas) {
-      c.save(); c.translate(bounds.left.toFloat(),bounds.top.toFloat()); c.scale(bounds.width()/24f,bounds.height()/24f)
-      fun line(x:Float,y:Float,a:Float,b:Float)=c.drawLine(x,y,a,b,paint)
-      when(kind) {
-        "search" -> { c.drawCircle(10f,10f,6f,paint); line(14.5f,14.5f,20f,20f) }
-        "globe" -> { c.drawCircle(12f,12f,9f,paint); c.drawOval(8f,3f,16f,21f,paint); line(3f,12f,21f,12f) }
-        "refresh" -> { c.drawArc(4f,4f,20f,20f,35f,295f,false,paint); line(20f,4f,20f,10f); line(20f,10f,14f,10f) }
-        "download","upload" -> {
-          val down=kind=="download"; val y=if(down) 15f else 3f; val base=if(down) 9f else 9f
-          line(12f,3f,12f,15f); line(6f,base,12f,y); line(18f,base,12f,y)
-          line(4f,16f,4f,21f); line(4f,21f,20f,21f); line(20f,21f,20f,16f)
-        }
-        else -> { c.drawRoundRect(5f,3f,19f,21f,2f,2f,paint)
-          if(kind=="file") { line(10f,9f,7f,12f); line(7f,12f,10f,15f); line(14f,9f,17f,12f); line(17f,12f,14f,15f) }
-          else { line(8f,8f,16f,8f); line(8f,12f,16f,12f); line(8f,16f,14f,16f) }
-        }
-      }; c.restore()
-    }
-  }
-
-  private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-  private fun card(): LinearLayout = column().apply {
-    background = panel(surface,20); setPadding(dp(18),dp(18),dp(18),dp(18))
-    layoutParams = LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(12) }
-  }
   override fun onCreate(state: Bundle?) {
     super.onCreate(state)
-    actionBar?.hide()
-    val root = column().apply {
-      setBackgroundColor(canvasColor)
-      setPadding(dp(16),dp(12),dp(16),dp(12))
+    browserTab = state?.getBoolean("browsers") == true
+    filterIndex = (state?.getInt("filter") ?: 0).coerceIn(0,2)
+    expandedScript = state?.getString("expandedScript")
+    expandedBrowser = state?.getString("expandedBrowser")
+    val root = column()
+    root.isFocusableInTouchMode = true
+    val body = column().apply { setPadding(dp(18),dp(6),dp(18),dp(22)) }
+    val tools = row()
+    val brand = row().apply {
+      minimumHeight = dp(46)
+      background = touch(Color.TRANSPARENT)
+      contentDescription = "ScriptHub 共享配置状态"
+      isFocusable = true
+      addView(ImageView(context).apply { setImageResource(R.mipmap.ic_launcher) },
+          LinearLayout.LayoutParams(dp(30),dp(30)).apply { marginEnd = dp(7) })
+      addView(label("ScriptHub",16f,true).apply { setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END },weight())
+      setOnClickListener {
+        PolicyPublisher.request()
+        Toast.makeText(context, "v" + BuildConfig.VERSION_NAME + " · " + PolicyPublisher.status,
+            Toast.LENGTH_LONG).show()
+      }
     }
-    window.statusBarColor = canvasColor
-    window.navigationBarColor = canvasColor
-    if(android.os.Build.VERSION.SDK_INT >= 30) {
-      val flags = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-      window.insetsController?.setSystemBarsAppearance(if(dark) 0 else flags,flags)
-    } else if(android.os.Build.VERSION.SDK_INT >= 26) {
-      window.decorView.systemUiVisibility = if(dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+    tools.addView(brand, weight())
+    tools.addView(tool("sliders","手势设置") { gestureSettings() })
+    tools.addView(tool("upload","导出脚本") { selectExport() })
+    tools.addView(tool("plus","导入脚本", Color.WHITE) { chooseImport() }.apply {
+      background = android.graphics.drawable.InsetDrawable(touch(primaryFill,18),dp(5))
+    })
+    body.addView(tools, full(0,8))
+    heading = label("",33f,true).apply { letterSpacing = -0.025f }
+    body.addView(heading)
+    summary = label("",14f)
+    body.addView(summary,full(4,15))
+    val searchBox = row().apply {
+      background = panel(soft,12)
+      setPadding(dp(10),0,0,0)
+      addView(ImageView(context).apply { setImageDrawable(Glyph("search",muted)) })
     }
-    root.addView(LinearLayout(this).apply {
-      gravity = android.view.Gravity.CENTER_VERTICAL
-      addView(ImageView(this@ScriptManagerActivity).apply { setImageResource(R.mipmap.ic_launcher) },LinearLayout.LayoutParams(dp(48),dp(48)).apply { rightMargin=dp(12) })
-      addView(column().apply { addView(label("ScriptHub",27f,true)); addView(label("跨浏览器脚本管理",12f)); addView(label("共享配置状态",11f).apply {
-        setOnClickListener { Toast.makeText(this@ScriptManagerActivity, PolicyPublisher.status, Toast.LENGTH_LONG).show(); PolicyPublisher.request() }
-      }) },LinearLayout.LayoutParams(0,-2,1f))
-      addView(column().apply { addView(label("v"+BuildConfig.VERSION_NAME,12f).apply { setTextColor(accent) }); addView(action("设置") { gestureSettings() }) },LinearLayout.LayoutParams(-2,-2))
-    })
-    root.addView(View(this),LinearLayout.LayoutParams(1,dp(14)))
-    root.addView(card().apply {
-      background=panel(soft,20)
-      addView(label("脚本库概览",12f,true))
-      addView(LinearLayout(this@ScriptManagerActivity).apply {
-        setPadding(0,dp(8),0,dp(4))
-        for(name in listOf("脚本","浏览器","已启用")) {
-          addView(column().apply {
-            val number=label("0",28f,true).apply { setTextColor(accent) }
-            stats.add(number); addView(number); addView(label(name,12f))
-          },LinearLayout.LayoutParams(0,-2,1f))
-        }
-      })
-    })
-    search = EditText(this).apply { hint = "搜索脚本或浏览器"; setSingleLine(true); textSize = 15f; setTextColor(ink); setHintTextColor(muted); background=panel(surface,14); setPadding(dp(16),dp(12),dp(16),dp(12)); minHeight=dp(48) }
-    search.setCompoundDrawablesWithIntrinsicBounds(Glyph("search",muted),null,null,null)
-    search.compoundDrawablePadding=dp(10)
-    root.addView(search)
-    root.addView(LinearLayout(this).apply {
-      addView(action("导入脚本") { chooseImport() }.apply { setTextColor(Color.WHITE); background=panel(Color.parseColor("#345DC5"),14); setCompoundDrawablesWithIntrinsicBounds(Glyph("download",Color.WHITE),null,null,null); compoundDrawablePadding=dp(4) },LinearLayout.LayoutParams(0,dp(48),1f).apply { rightMargin=dp(6); topMargin=dp(10); bottomMargin=dp(12) })
-      addView(action("导出脚本") { selectExport() }.apply { setCompoundDrawablesWithIntrinsicBounds(Glyph("upload",accent),null,null,null); compoundDrawablePadding=dp(4) },LinearLayout.LayoutParams(0,dp(48),1f).apply { leftMargin=dp(6); topMargin=dp(10); bottomMargin=dp(12) })
-    })
-    search.addTextChangedListener(object : android.text.TextWatcher {
-      override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-      override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { refresh() }
-      override fun afterTextChanged(s: android.text.Editable?) {}
-    })
+    search = EditText(this).apply {
+      setSingleLine(true)
+      textSize = 16f
+      setTextColor(ink)
+      setHintTextColor(muted)
+      background = null
+      setPadding(dp(6),dp(7),0,dp(7))
+      minHeight = dp(44)
+      imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+      setText(state?.getString("query").orEmpty())
+    }
+    searchBox.addView(search,weight())
+    val clear = tool("clear","清除搜索",muted) { search.setText("") }
+    clear.visibility = if (search.text.isEmpty()) View.INVISIBLE else View.VISIBLE
+    searchBox.addView(clear)
+    body.addView(searchBox,full(0,13))
+    segments = row().apply {
+      background = panel(soft,12)
+      setPadding(dp(3),dp(3),dp(3),dp(3))
+    }
+    listOf("全部","已启用","未启用").forEachIndexed { index, name ->
+      segments.addView(label(name,14f).apply {
+        gravity = Gravity.CENTER
+        minHeight = dp(38)
+        isFocusable = true
+        setOnClickListener { filterIndex = index; refresh() }
+      },weight())
+    }
+    body.addView(segments,full(0,16))
     list = column()
-    root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1,0,1f))
-    val nav = LinearLayout(this).apply { background=panel(surface,20); setPadding(dp(4),dp(6),dp(4),dp(6)) }
-    fun tab(name: String, glyph: String, run: () -> Unit) {
-      val item=column().apply {
-        gravity=android.view.Gravity.CENTER; isClickable=true; isFocusable=true
-        contentDescription=name
-        addView(ImageView(this@ScriptManagerActivity).apply { setImageDrawable(Glyph(glyph,muted)) },LinearLayout.LayoutParams(dp(22),dp(22)))
-        addView(label(name,11f).apply { gravity=android.view.Gravity.CENTER },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(3) })
+    body.addView(list,full())
+    scroll = ScrollView(this).apply {
+      isVerticalScrollBarEnabled = false
+      isFocusableInTouchMode = true
+      addView(body)
+    }
+    root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+    root.addView(rule())
+    val nav = row().apply {
+      setBackgroundColor(surface)
+      setPadding(dp(4),dp(5),dp(4),dp(5))
+    }
+    fun tab(name: String, run: () -> Unit) {
+      val item = column().apply {
+        gravity = Gravity.CENTER
+        minimumHeight = dp(52)
+        isFocusable = true
+        contentDescription = name
+        background = touch(surface)
+        addView(ImageView(context),LinearLayout.LayoutParams(dp(24),dp(24)))
+        addView(label(name,11f).apply { gravity = Gravity.CENTER },full(3))
         setOnClickListener { run() }
       }
-      navButtons.add(item); nav.addView(item,LinearLayout.LayoutParams(0,dp(56),1f).apply { leftMargin=dp(2); rightMargin=dp(2) })
+      navButtons.add(item)
+      nav.addView(item,weight())
     }
-    tab("脚本","file") { browserTab = false; refresh() }
-    tab("浏览器","globe") { browserTab = true; refresh() }
-    tab("日志","log") { startActivity(Intent(this,DiagnosticsActivity::class.java)) }
-    tab("刷新","refresh") { refresh() }
-    root.addView(nav)
-    setContentView(root)
-    if (android.os.Build.VERSION.SDK_INT >= 30) {
-      window.setDecorFitsSystemWindows(false)
-      root.setOnApplyWindowInsetsListener { v, insets ->
-        val bars = insets.getInsets(WindowInsets.Type.systemBars())
-        v.setPadding(dp(16)+bars.left,dp(12)+bars.top,dp(16)+bars.right,dp(12)+bars.bottom)
-        insets
+    fun selectTab(browsers: Boolean) {
+      browserTab = browsers
+      if (search.text.isNotEmpty()) search.setText("") else refresh()
+      scroll.scrollTo(0,0)
+    }
+    tab("脚本") { selectTab(false) }
+    tab("浏览器") { selectTab(true) }
+    tab("日志") { openLogs() }
+    tab("刷新") {
+      PolicyPublisher.request()
+      refresh()
+      Toast.makeText(this,"已刷新",Toast.LENGTH_SHORT).show()
+    }
+    root.addView(nav, full())
+    search.addTextChangedListener(object : android.text.TextWatcher {
+      override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+      override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+        clear.visibility = if (s.isNullOrEmpty()) View.INVISIBLE else View.VISIBLE
+        refresh()
       }
-      root.requestApplyInsets()
-    }
+      override fun afterTextChanged(s: android.text.Editable?) {}
+    })
+    mount(root)
+    scroll.requestFocus()
   }
+
+  private fun openLogs() = startActivity(Intent(this,DiagnosticsActivity::class.java))
   override fun onResume() { super.onResume(); PolicyPublisher.request(); refresh() }
 
 
@@ -165,6 +155,11 @@ class ScriptManagerActivity : Activity() {
   override fun onSaveInstanceState(outState: Bundle) {
     super.onSaveInstanceState(outState)
     // Keep large backup contents out of the Activity state Binder transaction.
+    outState.putBoolean("browsers",browserTab)
+    outState.putInt("filter",filterIndex)
+    outState.putString("expandedBrowser",expandedBrowser)
+    outState.putString("expandedScript",expandedScript)
+    outState.putString("query",search.text.toString())
     outState.putBoolean("exportPending", exportData != null)
   }
   private fun chooseImport() {
@@ -273,7 +268,7 @@ class ScriptManagerActivity : Activity() {
             }
             edit.apply()
             org.matrix.chromext.utils.LogRecorder.writeLocal(this,"INFO","[CX-IMPORT] local backup imported $count scripts")
-            browserTab=false; search.setText(""); refresh()
+            browserTab=false; filterIndex=0; search.setText(""); refresh(); scroll.scrollTo(0,0)
             Toast.makeText(this,"已导入 $count 个脚本，请选择适用浏览器",Toast.LENGTH_LONG).show()
           }.show()
       }
@@ -486,7 +481,7 @@ class ScriptManagerActivity : Activity() {
             targets.forEachIndexed { i,pkg -> if (selected[i]) edit.putBoolean("assigned:$pkg:$id",true).putBoolean("enabled:$pkg:$id",true) }
             edit.apply()
             org.matrix.chromext.utils.LogRecorder.writeLocal(this,"INFO","[CX-IMPORT] saved script: $id")
-            browserTab=false; search.setText(""); refresh()
+            browserTab=false; filterIndex=0; search.setText(""); refresh(); scroll.scrollTo(0,0)
           }.show()
       }.show()
   }
@@ -498,26 +493,43 @@ class ScriptManagerActivity : Activity() {
     }.sortedBy { browserName(it) }
   }
   private fun browserName(pkg: String) = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg,0)).toString() }.getOrDefault(pkg)
-  private fun installed(pkg: String,id: String): Boolean {
-    val ids = JSONArray(prefs.getString("inventory:$pkg","[]"))
-    return (0 until ids.length()).any { ids.optString(it)==id }
+  private val inventory = mutableMapOf<String, Set<String>>()
+  private fun installed(pkg: String, id: String) = id in inventory.getOrPut(pkg) {
+    runCatching {
+      val data = JSONArray(prefs.getString("inventory:$pkg","[]"))
+      (0 until data.length()).map { data.optString(it) }.toSet()
+    }.getOrDefault(emptySet())
   }
-  private fun enabled(pkg: String,id: String) = prefs.getBoolean("enabled:$pkg:$id",true) && (installed(pkg,id)||prefs.getBoolean("assigned:$pkg:$id",false))
-  private fun toggle(pkg: String,id: String,checked: Boolean) {
-    prefs.edit().putBoolean("assigned:$pkg:$id",checked).putBoolean("enabled:$pkg:$id",checked).apply()
-  }
-  private fun switchFor(pkg: String,id: String,title: String) = Switch(this).apply {
-    text = title; textSize=14f; setTextColor(ink); minHeight=dp(48); isChecked = enabled(pkg,id)
-    thumbTintList=android.content.res.ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked),intArrayOf()),intArrayOf(accent,muted))
-    trackTintList=android.content.res.ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked),intArrayOf()),intArrayOf(0x667B9EFF,0x33607087))
-    setOnCheckedChangeListener { _,checked -> toggle(pkg,id,checked); updateSummary() }
+  private fun enabled(pkg: String,id: String) = prefs.getBoolean("enabled:$pkg:$id",true) &&
+      (installed(pkg,id) || prefs.getBoolean("assigned:$pkg:$id",false))
+
+  private fun switchFor(pkg: String, id: String, name: String) = Switch(this).apply {
+    text = name
+    textSize = 15f
+    setTextColor(ink)
+    minHeight = dp(52)
+    setPadding(dp(16),dp(6),dp(16),dp(6))
+    showText = false
+    switchPadding = dp(10)
+    switchMinWidth = dp(50)
+    setSplitTrack(false)
+    thumbTintList = null
+    trackTintList = null
+    thumbDrawable = android.graphics.drawable.InsetDrawable(
+        panel(Color.WHITE,14).apply { setSize(dp(26),dp(26)) }, dp(2))
+    trackDrawable = android.graphics.drawable.StateListDrawable().apply {
+      addState(intArrayOf(android.R.attr.state_checked),panel(Color.parseColor("#34C759"),16).apply {
+        setSize(dp(50),dp(30))
+      })
+      addState(intArrayOf(),panel(tone("#D1D1D6","#48484A"),16).apply { setSize(dp(50),dp(30)) })
+    }
+    isChecked = this@ScriptManagerActivity.enabled(pkg,id)
+    setOnCheckedChangeListener { _,checked ->
+      prefs.edit().putBoolean("assigned:$pkg:$id",checked).putBoolean("enabled:$pkg:$id",checked).apply()
+      this@ScriptManagerActivity.scroll.post { if (!isFinishing && !isDestroyed) refresh() }
+    }
   }
   private fun ids() = prefs.all.keys.filter { it.startsWith("source:") }.map { it.removePrefix("source:") }.sorted()
-  private fun updateSummary() {
-    val ids = ids(); val browsers = browsers()
-    val counts=listOf(ids.size,browsers.size,ids.count { id -> browsers.any { enabled(it,id) } })
-    stats.forEachIndexed { i,v -> v.text=counts[i].toString() }
-  }
   private fun deleteScript(id:String) {
     AlertDialog.Builder(this,R.style.ScriptHubDialog).setTitle("删除脚本")
       .setMessage("从 ScriptHub 和已同步浏览器删除 "+id.substringAfterLast(':')+"？")
@@ -630,14 +642,14 @@ class ScriptManagerActivity : Activity() {
         return true
       }
     }
-    frame.layoutParams=LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(12) }
     fun addGesture(kind:String,gravity:Int) {
       if(kind=="none") return
       val button=Button(this).apply {
         visibility=View.INVISIBLE; stateListAnimator=null; elevation=0f; translationZ=0f
         text=if(kind=="delete") "删除" else "编辑"
         setTextColor(Color.WHITE)
-        background=panel(if(kind=="delete") 0xFFC43C46.toInt() else 0xFF345DC5.toInt(),12)
+        backgroundTintList=null
+        background=touch(if(kind=="delete") destructive else accent,0)
         setOnClickListener { if(kind=="delete") deleteScript(id) else editScript(id) }
       }
       frame.addView(button,FrameLayout.LayoutParams(width,-1,gravity))
@@ -645,52 +657,187 @@ class ScriptManagerActivity : Activity() {
     }
     addGesture(right,android.view.Gravity.LEFT)
     addGesture(left,android.view.Gravity.RIGHT)
-    content.elevation=dp(1).toFloat(); content.translationZ=0f
+    content.elevation=0f; content.translationZ=0f
     frame.clipChildren=true
     frame.addView(content,FrameLayout.LayoutParams(-1,-2))
     reveal(0f)
     return frame
   }
+  private fun entry(name: String, detail: String, icon: ImageView, expanded: Boolean,
+      select: () -> Unit, contents: LinearLayout.() -> Unit): LinearLayout {
+    val item = column().apply { setBackgroundColor(surface) }
+    val header = row().apply {
+      minimumHeight = dp(76)
+      setPadding(dp(14),dp(12),dp(14),dp(12))
+      isFocusable = true
+      background = touch(surface,0)
+      addView(icon,LinearLayout.LayoutParams(dp(40),dp(40)).apply { marginEnd = dp(12) })
+      val labels = column()
+      labels.addView(label(name,17f,true).apply {
+        maxLines = 2
+        ellipsize = android.text.TextUtils.TruncateAt.END
+      })
+      labels.addView(label(detail,13f).apply {
+        setSingleLine()
+        ellipsize = android.text.TextUtils.TruncateAt.END
+      },full(4))
+      addView(labels,weight())
+      addView(ImageView(context).apply {
+        setImageDrawable(Glyph("next",muted))
+        rotation = if (expanded) 90f else 0f
+      },LinearLayout.LayoutParams(dp(16),dp(16)).apply { marginStart = dp(8) })
+      setOnClickListener { select(); refresh() }
+    }
+    item.addView(header, full())
+    if (expanded) {
+      item.addView(rule(14))
+      item.contents()
+    }
+    return item
+  }
+
+  private fun scriptIcon(id: String) = ImageView(this).apply {
+    val colors = listOf("#007AFF","#5856D6","#0A9574","#E56B13","#AF52DE","#D94269")
+    background = panel(Color.parseColor(colors[Math.floorMod(id.hashCode(),colors.size)]),11)
+    setImageDrawable(Glyph("code",Color.WHITE))
+    scaleType = ImageView.ScaleType.CENTER
+  }
+
   private fun refresh() {
     if (!::list.isInitialized) return
     list.removeAllViews()
-    navButtons.forEachIndexed { i,b ->
-      val active=i==(if(browserTab) 1 else 0)
-      val color=if(active) accent else muted
-      b.background=panel(if(active) soft else surface,14)
-      (b.getChildAt(0) as ImageView).setImageDrawable(Glyph(listOf("file","globe","log","refresh")[i],color))
-      (b.getChildAt(1) as TextView).setTextColor(color)
-      b.isSelected=active
+    inventory.clear()
+    heading.text = if (browserTab) "浏览器" else "脚本库"
+    search.hint = if (browserTab) "搜索名称或包名" else "搜索脚本或命名空间"
+    segments.visibility = if (browserTab) View.GONE else View.VISIBLE
+    for (i in 0 until segments.childCount) {
+      val selected = i == filterIndex
+      (segments.getChildAt(i) as TextView).apply {
+        isSelected = selected
+        setTextColor(ink)
+        setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+        background = panel(if (selected) tone("#FFFFFF","#636366") else Color.TRANSPARENT,9)
+        elevation = if (selected) dp(1).toFloat() else 0f
+      }
     }
-    val browsers = browsers(); val ids = ids()
-    updateSummary()
+    navButtons.forEachIndexed { i, button ->
+      val active = i == (if (browserTab) 1 else 0)
+      val color = if (active) accent else muted
+      (button.getChildAt(0) as ImageView).setImageDrawable(Glyph(icons[i],color))
+      (button.getChildAt(1) as TextView).setTextColor(color)
+      button.isSelected = active
+    }
+    val browsers = browsers()
+    val ids = ids()
+    val active = ids.filter { id -> browsers.any { enabled(it,id) } }.toSet()
+    summary.text = if (browserTab)
+        "共 ${browsers.size} 个  ·  已同步 ${browsers.count { prefs.contains("inventory:$it") }} 个"
+        else "共 ${ids.size} 个脚本  ·  已启用 ${active.size} 个  ·  ${browsers.size} 个浏览器"
     val q = search.text.toString().trim()
+    val group = column().apply {
+      background = panel(surface,18)
+      clipToOutline = true
+    }
+    fun addItem(view: View) {
+      if (group.childCount != 0) group.addView(rule(66))
+      group.addView(view,full())
+    }
     if (browserTab) {
-      for (pkg in browsers.filter { browserName(it).contains(q,true)||it.contains(q,true) }) {
-        list.addView(card().apply {
-          addView(LinearLayout(this@ScriptManagerActivity).apply { gravity=android.view.Gravity.CENTER_VERTICAL; addView(ImageView(this@ScriptManagerActivity).apply { runCatching { setImageDrawable(packageManager.getApplicationIcon(pkg)) } },LinearLayout.LayoutParams(dp(42),dp(42)).apply { rightMargin=dp(12) }); addView(column().apply { addView(label(browserName(pkg),19f,true)); addView(label(pkg,12f)) },LinearLayout.LayoutParams(0,-2,1f)) })
-          addView(label(if (prefs.contains("inventory:$pkg")) "已同步过脚本清单" else "尚未同步 · 请检查 LSPosed 作用域"))
-          packageManager.getLaunchIntentForPackage(pkg)?.let { launch -> addView(action("打开浏览器") { startActivity(launch) }) }
-          for (id in ids) addView(switchFor(pkg,id,id.substringAfterLast(':')))
-          addView(action("适配诊断") { startActivity(Intent(this@ScriptManagerActivity,DiagnosticsActivity::class.java)) })
+      for (pkg in browsers) {
+        val name = browserName(pkg)
+        if (!name.contains(q,true) && !pkg.contains(q,true)) continue
+        val icon = ImageView(this).apply {
+          setImageDrawable(runCatching { packageManager.getApplicationIcon(pkg) }
+              .getOrElse { Glyph("globe",accent) })
+        }
+        val synced = prefs.contains("inventory:$pkg")
+        val detail = "启用 ${ids.count { enabled(pkg,it) }} 个脚本  ·  " + if (synced) "已同步" else "尚未同步"
+        val open = expandedBrowser == pkg
+        addItem(entry(name,detail,icon,open,{ expandedBrowser = if (open) null else pkg }) {
+          addView(label(pkg + if (synced) "" else "\n请检查 LSPosed 作用域",13f).apply {
+            setPadding(dp(16),dp(12),dp(16),dp(8))
+          })
+          for (id in ids) addView(switchFor(pkg,id,id.substringAfterLast(':')),full())
+          addView(rule(14))
+          val actions = row()
+          packageManager.getLaunchIntentForPackage(pkg)?.let { launch ->
+            actions.addView(action("打开浏览器") { startActivity(launch) },weight())
+          }
+          actions.addView(action("适配日志") { openLogs() },weight())
+          addView(actions,full())
         })
       }
     } else {
-      for (id in ids.filter { it.contains(q,true) }) {
+      for (id in ids) {
+        if (!id.contains(q,true) || (filterIndex == 1 && id !in active) ||
+            (filterIndex == 2 && id in active)) continue
         val source = prefs.getString("source:$id","").orEmpty()
-        val version = source.lineSequence().firstOrNull { it.trimStart().startsWith("// @version ") }?.substringAfter("@version")?.trim()
-        list.addView(swipeCard(id,card().apply {
-          addView(label(id.substringAfterLast(':'),19f,true))
-          addView(label(id.substringBeforeLast(':') + (version?.let { " · v$it" } ?: "")))
-          addView(View(this@ScriptManagerActivity).apply { setBackgroundColor(if(dark) 0x334F6380 else 0xFFE8EDF5.toInt()) },LinearLayout.LayoutParams(-1,dp(1)).apply { topMargin=dp(12); bottomMargin=dp(8) })
-          addView(label("适用浏览器",12f,true))
-          for (pkg in browsers) addView(switchFor(pkg,id,browserName(pkg)+if(installed(pkg,id)) " · 已安装" else " · 分配"))
-          addView(action("查看源码") {
-            showSource(id.substringAfterLast(':'),source)
+        val version = source.lineSequence().take(120).firstOrNull { it.trimStart().startsWith("// @version ") }
+            ?.substringAfter("@version")?.trim()
+        val name = id.substringAfterLast(':')
+        val count = browsers.count { enabled(it,id) }
+        val detail = (if (count == 0) "未启用" else "已在 $count 个浏览器启用") +
+            "  ·  " + (version?.let { "v$it" } ?: id.substringBeforeLast(':'))
+        val open = expandedScript == id
+        val item = entry(name,detail,scriptIcon(id),open,{ expandedScript = if (open) null else id }) {
+          addView(label(id.substringBeforeLast(':'),13f).apply {
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(dp(16),dp(12),dp(16),dp(4))
           })
-        }))
+          if (browsers.isEmpty()) addView(label("尚未发现可分配的浏览器").apply {
+            setPadding(dp(16),dp(12),dp(16),dp(12))
+          })
+          for (pkg in browsers) addView(switchFor(pkg,id,browserName(pkg) +
+              if (installed(pkg,id)) " · 已安装" else " · 分配"),full())
+          addView(rule(14))
+          val actions = row()
+          actions.addView(action("查看源码") { showSource(name,source) },weight())
+          actions.addView(action("编辑") { editScript(id) },weight())
+          actions.addView(action("删除") { deleteScript(id) }.apply { setTextColor(destructive) },weight())
+          addView(actions,full())
+        }
+        addItem(swipeCard(id,item))
       }
     }
-    if (list.childCount == 0) list.addView(card().apply { addView(label(if(q.isNotEmpty()) "没有匹配结果" else if(browserTab) "未发现浏览器" else "暂无脚本，点击导入脚本或在浏览器安装。",16f,true)) })
+    if (group.childCount == 0) {
+      val empty = column().apply {
+        gravity = Gravity.CENTER
+        setPadding(dp(18),dp(32),dp(18),dp(30))
+      }
+      val filtered = q.isNotEmpty() || (!browserTab && filterIndex != 0)
+      empty.addView(ImageView(this).apply {
+        setImageDrawable(Glyph(if (filtered) "search" else if (browserTab) "globe" else "file",accent))
+        background = panel(soft,20)
+        scaleType = ImageView.ScaleType.CENTER
+      },LinearLayout.LayoutParams(dp(60),dp(60)))
+      empty.addView(label(when {
+        filtered -> "没有匹配结果"
+        browserTab -> "未发现浏览器"
+        else -> "还没有脚本"
+      },19f,true).apply { gravity = Gravity.CENTER },full(15,5))
+      empty.addView(label(when {
+        filtered -> "试试其他关键词或清除筛选"
+        browserTab -> "安装浏览器后，检查 LSPosed 作用域"
+        else -> "通过链接或本地文件添加第一个脚本"
+      }).apply { gravity = Gravity.CENTER },full(0,12))
+      empty.addView(action(when {
+        filtered -> "清除筛选"
+        browserTab -> "查看日志"
+        else -> "导入脚本"
+      }) {
+        when {
+          filtered -> { filterIndex = 0; search.setText(""); refresh() }
+          browserTab -> openLogs()
+          else -> chooseImport()
+        }
+      }.apply {
+        background = touch(primaryFill,24)
+        setTextColor(Color.WHITE)
+        setPadding(dp(28),dp(8),dp(28),dp(8))
+      },LinearLayout.LayoutParams(-2,-2))
+      group.addView(empty,full())
+    }
+    list.addView(group,full())
   }
 }
