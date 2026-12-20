@@ -145,7 +145,7 @@ class ScriptManagerActivity : Activity() {
     tab("脚本","file") { browserTab = false; refresh() }
     tab("浏览器","globe") { browserTab = true; refresh() }
     tab("日志","log") { startActivity(Intent(this,DiagnosticsActivity::class.java)) }
-    tab("增强","refresh") { org.matrix.chromext.hook.EnhancementConfig.show(this) }
+    tab("刷新","refresh") { refresh() }
     root.addView(nav)
     setContentView(root)
     if (android.os.Build.VERSION.SDK_INT >= 30) {

@@ -37,10 +37,6 @@ object QuarkBridge {
 
   private fun evaluate(view: Any, code: String, result: (String?) -> Unit) {
     val task = Runnable {
-      if (view is android.webkit.WebView && !WebUnlockViewer.canEvaluate(view)) {
-        result(null)
-        return@Runnable
-      }
       var completed = false
       fun finish(value: String?) {
         if (completed) return
@@ -48,9 +44,6 @@ object QuarkBridge {
         runCatching { result(value) }.onFailure { Log.ex(it, "[CX-JS] result handler failed") }
       }
       runCatching {
-        if (view is android.webkit.WebView) {
-          view.evaluateJavascript(code) { raw -> finish(raw) }
-        } else {
         val method = findMethod(view.javaClass, true) {
           name == "evaluateJavascript" && parameterCount == 2 &&
               parameterTypes[0] == String::class.java && parameterTypes[1].isInterface &&
@@ -70,7 +63,6 @@ object QuarkBridge {
           }
         }
         method.invoke(view, code, callback)
-        }
         handler.postDelayed({
           if (!completed) {
             Log.w("[CX-JS] UC result callback timed out")
@@ -96,16 +88,12 @@ object QuarkBridge {
   private fun urlGuard(url: String): String =
       "if (location.href.split('#')[0] !== new URL(${JSONObject.quote(normalized(url))}, location.href).href.split('#')[0]) return null;"
 
-  fun release(view: Any) {
-    pages.remove(view)
-  }
-
-  fun pageStarted(view: Any, url: String, prepareImmediately: Boolean = true) {
+  fun pageStarted(view: Any, url: String) {
     val page = Page(url)
     pages[view] = page
     Chrome.updateTab(view)
     Log.d("[CX-WEBVIEW] start; view=${System.identityHashCode(view)}")
-    if (prepareImmediately) prepare(view, page)
+    prepare(view, page)
   }
 
   fun pageFinished(view: Any, url: String) {
@@ -136,15 +124,11 @@ object QuarkBridge {
   private fun prepare(view: Any, page: Page) {
     if (isUserScript(page.url)) {
       Log.d("[CX-INSTALL] script page detected; native confirmation available")
-      WebUnlockViewer.reportBridge(view, "已识别用户脚本 · 可通过脚本菜单安装")
       return
     }
     if (!eligible(page.url)) return
     runCatching { ScriptDbManager.invokeScript(page.url, view) }
-        .onFailure {
-          Log.ex(it, "[CX-INIT] preparation failed")
-          WebUnlockViewer.reportBridge(view, "脚本准备失败")
-        }
+        .onFailure { Log.ex(it, "[CX-INIT] preparation failed") }
   }
 
   fun inject(view: Any, url: String, init: String, scripts: List<Pair<String, String>>, trusted: Boolean) {
@@ -171,10 +155,7 @@ object QuarkBridge {
       val status = decode(raw)?.toString()
       Log.d("[CX-INIT] result=${status ?: "no callback"}; finished=${page.finished}")
       if (status == "initialized" || status == "ready") {
-        var processed = 0
-        var injected = 0
-        WebUnlockViewer.reportBridge(view, if (scripts.isEmpty()) "脚本桥接正常 · 未匹配已启用脚本"
-            else "脚本桥接正常 · 匹配 ${scripts.size} 个脚本")
+        Log.d("[CX-INJECT] matched=${scripts.size}")
         scripts.forEach { (id, script) ->
           val guarded = """
             (function(){
@@ -189,19 +170,10 @@ object QuarkBridge {
             })();
           """.trimIndent()
           evaluate(view, guarded) { raw ->
-            if (pages[view] === page && current(view, url)) {
-              val outcome = decode(raw)?.toString()
-              if (outcome == "executed" || outcome == "already-executed") injected++
-              processed++
-              Log.d("[CX-INJECT] id=$id; result=$outcome")
-              if (processed == scripts.size)
-                WebUnlockViewer.reportBridge(view, "脚本注入 $injected/${scripts.size}" +
-                    if (injected == scripts.size) " · 桥接正常" else " · 部分注入失败")
-            }
+            if (pages[view] === page && current(view, url))
+              Log.d("[CX-INJECT] id=$id; result=${decode(raw)}")
           }
         }
-      } else {
-        WebUnlockViewer.reportBridge(view, "脚本桥接初始化失败")
       }
       if ((status == "initialized" || status == "ready") && page.finished && !page.polling) {
         page.polling = true

@@ -19,9 +19,6 @@ import org.matrix.chromext.hook.PageMenuHook
 import org.matrix.chromext.hook.PreferenceHook
 import org.matrix.chromext.hook.UserScriptHook
 import org.matrix.chromext.hook.WebViewHook
-import org.matrix.chromext.hook.WebUnlockExtension
-import org.matrix.chromext.hook.EnhancementRuntime
-import org.matrix.chromext.hook.EnhancementConfig
 import org.matrix.chromext.utils.Log
 import org.matrix.chromext.utils.LogRecorder
 import org.matrix.chromext.utils.findMethodOrNull
@@ -181,16 +178,9 @@ class MainHook : XposedModule() {
         fun initializeQuark(application: Application) {
           if (initialized) return
           initialized = true
-          if (processName == lpparam.packageName) {
-            LogRecorder.initialize(application)
-            runCatching { EnhancementConfig.refresh(application); WebUnlockExtension.install(application.classLoader, application) }
-                .onFailure { Log.ex(it, "[WebUnlock] initialization failed") }
-            runCatching { EnhancementRuntime.initialize(application) }
-                .onFailure { Log.ex(it, "[CX-ENHANCE] initialization failed") }
-          }
+          LogRecorder.initialize(application)
           runCatching {
             Chrome.init(application, lpparam.packageName)
-            LogRecorder.initialize(application)
             WebViewHook.WebView = lpparam.classLoader.loadClass("com.uc.webview.export.WebView")
             WebViewHook.ViewClient =
                 lpparam.classLoader.loadClass("com.uc.webview.export.WebViewClient")

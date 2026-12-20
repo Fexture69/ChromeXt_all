@@ -19,15 +19,6 @@ import org.matrix.chromext.utils.LogRecorder
 class DiagnosticsActivity : Activity() {
   private lateinit var status: TextView
   private lateinit var logText: TextView
-  private var webUnlock = false
-  private var events = false
-  private lateinit var eventTab: Button
-  private lateinit var detailToggle: android.widget.Switch
-  private lateinit var rootReadButton: Button
-  private lateinit var categoryHint: TextView
-  private lateinit var copyButton: Button
-  private lateinit var moduleTab: Button
-  private lateinit var webTab: Button
   private val dark get() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
   private val canvasColor get() = Color.parseColor(if(dark) "#101625" else "#F3F5FB")
   private val surface get() = Color.parseColor(if(dark) "#222B3C" else "#FFFFFF")
@@ -70,27 +61,12 @@ class DiagnosticsActivity : Activity() {
       },LinearLayout.LayoutParams(0,-2,1f))
     })
     root.addView(LinearLayout(this).apply {
-      moduleTab=actionButton("模块日志") { selectCategory(false) }
-      webTab=actionButton("网页拦截") { selectCategory(true) }
-      eventTab=actionButton("访问事件") { selectCategory(true,true) }
-      addView(moduleTab,LinearLayout.LayoutParams(0,dp(46),1f))
-      addView(webTab,LinearLayout.LayoutParams(0,dp(46),1f).apply { leftMargin=dp(8) })
-      addView(eventTab,LinearLayout.LayoutParams(0,dp(46),1f).apply { leftMargin=dp(8) })
-    },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(8) })
-    root.addView(LinearLayout(this).apply {
       orientation=LinearLayout.VERTICAL; background=panel(soft,20); setPadding(dp(16),dp(14),dp(16),dp(14))
       addView(label("日志读取状态",12f,true))
       status=label("正在读取…",18f,true).apply { setTextColor(accent) }
       addView(status)
-      categoryHint=label("默认读取模块日志，无需 Root 授权",12f)
-      addView(categoryHint)
+      addView(label("默认读取模块日志，无需 Root 授权",12f))
     },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(16); bottomMargin=dp(12) })
-    detailToggle=android.widget.Switch(this).apply {
-      text="详细诊断（重启夸克后生效）"; setTextColor(ink)
-      isChecked=LogRecorder.webDetail(this@DiagnosticsActivity)
-      setOnCheckedChangeListener { _, checked -> LogRecorder.setWebDetail(this@DiagnosticsActivity,checked) }
-    }
-    root.addView(detailToggle,LinearLayout.LayoutParams(-1,-2))
     val actions=LinearLayout(this)
     fun small(name:String,run:()->Unit) {
       actions.addView(actionButton(name,run),LinearLayout.LayoutParams(0,dp(46),1f).apply { leftMargin=dp(3); rightMargin=dp(3) })
@@ -99,15 +75,13 @@ class DiagnosticsActivity : Activity() {
     small("分享") { shareLogs() }
     small("删除") { deleteLogs() }
     root.addView(actions)
-    rootReadButton=actionButton("Root 增强读取") { refreshLogs(true) }
-    root.addView(rootReadButton,LinearLayout.LayoutParams(-1,dp(46)).apply { topMargin=dp(8) })
-    copyButton=actionButton("一键复制适配日志") {
+    root.addView(actionButton("Root 增强读取") { refreshLogs(true) },LinearLayout.LayoutParams(-1,dp(46)).apply { topMargin=dp(8) })
+    root.addView(actionButton("一键复制适配日志") {
       val report="Android "+Build.VERSION.RELEASE+" / SDK "+Build.VERSION.SDK_INT+"\nModule "+BuildConfig.VERSION_NAME+" ("+BuildConfig.VERSION_CODE+") "+BuildConfig.BUILD_TYPE+"\n"+logText.text
       val clipboard=getSystemService(android.content.ClipboardManager::class.java)
-      clipboard.setPrimaryClip(android.content.ClipData.newPlainText(if(events) "网页访问事件" else if(webUnlock) "网页拦截日志" else "浏览器适配日志",report))
-      android.widget.Toast.makeText(this,if(webUnlock) "网页拦截日志已复制" else "适配日志已复制",android.widget.Toast.LENGTH_SHORT).show()
-    }.apply { setTextColor(Color.WHITE); background=panel(Color.parseColor("#345DC5"),14) }
-    root.addView(copyButton,LinearLayout.LayoutParams(-1,dp(48)).apply { topMargin=dp(8); bottomMargin=dp(12) })
+      clipboard.setPrimaryClip(android.content.ClipData.newPlainText("浏览器适配日志",report))
+      android.widget.Toast.makeText(this,"适配日志已复制",android.widget.Toast.LENGTH_SHORT).show()
+    }.apply { setTextColor(Color.WHITE); background=panel(Color.parseColor("#345DC5"),14) },LinearLayout.LayoutParams(-1,dp(48)).apply { topMargin=dp(8); bottomMargin=dp(12) })
     val logCard=LinearLayout(this).apply {
       orientation=LinearLayout.VERTICAL; background=panel(surface,20); setPadding(dp(14),dp(12),dp(14),dp(12))
       addView(label("日志内容",14f,true))
@@ -128,26 +102,6 @@ class DiagnosticsActivity : Activity() {
       }
       root.requestApplyInsets()
     }
-    selectCategory(savedInstanceState?.getBoolean("webUnlock") ?: false,savedInstanceState?.getBoolean("events") ?: false)
-  }
-
-  override fun onSaveInstanceState(outState: Bundle) {
-    outState.putBoolean("webUnlock",webUnlock)
-    outState.putBoolean("events",events)
-    super.onSaveInstanceState(outState)
-  }
-
-  private fun selectCategory(web: Boolean, event: Boolean = false) {
-    webUnlock=web
-    events=event
-    moduleTab.isEnabled=web
-    webTab.isEnabled=!web || event
-    eventTab.isEnabled=!event
-    detailToggle.visibility=if(web) View.VISIBLE else View.GONE
-    rootReadButton.visibility=if(web) View.GONE else View.VISIBLE
-    categoryHint.text=if(event) "独立访问事件 · 关联编号为当前进程内估算 · 不记录网址" else if(web) "独立网页拦截诊断 · 无需 Root · 不记录网址参数" else "默认读取模块日志，无需 Root 授权"
-    copyButton.text=if(event) "一键复制访问事件" else if(web) "一键复制网页拦截日志" else "一键复制适配日志"
-    logText.text=""
     refreshLogs()
   }
 
@@ -162,30 +116,25 @@ class DiagnosticsActivity : Activity() {
 
   private fun refreshLogs(rootMode: Boolean = false) {
     val token=++generation
-    val web=webUnlock
-    val event=events
-    val useRoot=rootMode && !web
-    status.text = if (useRoot) "正在读取 Root 增强日志…" else if(event) "正在读取访问事件…" else if(web) "正在读取网页拦截日志…" else "正在读取模块日志…"
+    status.text = if (rootMode) "正在读取 Root 增强日志…" else "正在读取模块日志…"
     Thread {
-      val result = if (useRoot) LogRecorder.readRoot(this) else LogRecorder.read(this,web,event)
-      runOnUiThread { if(token==generation && !isDestroyed) { logText.text = result; status.text = if (result.isBlank()) "暂无新日志" else if(useRoot) "增强读取完成" else "读取完成" } }
+      val result = if (rootMode) LogRecorder.readRoot(this) else LogRecorder.read(this)
+      runOnUiThread { if(token==generation && !isDestroyed) { logText.text = result; status.text = if (result.isBlank()) "暂无新日志" else if(rootMode) "增强读取完成" else "读取完成" } }
     }.start()
   }
 
   private fun deleteLogs() {
-    val web=webUnlock
-    val event=events
     android.app.AlertDialog.Builder(this,R.style.ScriptHubDialog)
-      .setTitle(if(event) "删除访问事件" else if(web) "删除网页拦截日志" else "删除模块日志")
-      .setMessage("仅删除当前分类保存的历史日志，新日志仍会继续记录。不会删除其他分类、模块或系统日志。")
+      .setTitle("删除模块日志")
+      .setMessage("删除本模块保存的历史日志，新日志仍会继续显示。不会删除其他模块或系统日志；Root 增强读取仍可能显示原始历史记录。")
       .setNegativeButton("取消", null)
       .setPositiveButton("删除") { _, _ ->
         val token=++generation
         status.text = "正在清除历史日志…"
         Thread {
-          val ok = LogRecorder.clear(this,web,event)
+          val ok = LogRecorder.clear(this)
           runOnUiThread {
-            if(token!=generation || isDestroyed) return@runOnUiThread
+            if (token != generation || isDestroyed) return@runOnUiThread
             if (ok) logText.text = ""
             status.text = if (ok) "历史日志已清除" else "清除失败，请重试"
           }
@@ -197,10 +146,10 @@ class DiagnosticsActivity : Activity() {
     startActivity(Intent.createChooser(
         Intent(Intent.ACTION_SEND).apply {
           type = "text/plain"
-          putExtra(Intent.EXTRA_SUBJECT, if(events) "ScriptHub 网页访问事件" else if(webUnlock) "ScriptHub 网页拦截日志" else "ScriptHub 浏览器适配日志")
+          putExtra(Intent.EXTRA_SUBJECT, "ScriptHub 浏览器适配日志")
           putExtra(Intent.EXTRA_TEXT, logText.text.toString().takeLast(200000))
         },
-        if(events) "分享网页访问事件" else if(webUnlock) "分享网页拦截日志" else "分享诊断日志",
+        "分享诊断日志",
     ))
   }
 }

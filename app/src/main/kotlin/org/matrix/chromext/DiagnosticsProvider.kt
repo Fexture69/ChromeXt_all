@@ -25,8 +25,6 @@ class DiagnosticsProvider : ContentProvider() {
     if (!allowedCaller()) throw SecurityException("Caller is not an allowed diagnostics client")
     val ctx = context ?: throw IllegalStateException("Provider has no context")
     return when (method) {
-      "enhancement_read", "enhancement_write", "enhancement_scan", "enhancement_status" ->
-        org.matrix.chromext.hook.EnhancementConfig.provider(ctx, requireNotNull(callingPackage), method, extras)
       "sync_policy" -> ScriptPolicyProvider.syncPolicy(ctx, requireNotNull(callingPackage), extras)
       "append" -> {
         LogRecorder.writeLocal(
@@ -36,7 +34,6 @@ class DiagnosticsProvider : ContentProvider() {
         )
         Bundle.EMPTY
       }
-      "web_detail" -> Bundle().apply { putBoolean("enabled", LogRecorder.webDetail(ctx)) }
       "is_enabled" -> Bundle().apply {
         putBoolean("enabled", LogRecorder.isEnabled(ctx))
       }

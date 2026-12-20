@@ -31,13 +31,9 @@ internal object PolicyPublisher : XposedServiceHelper.OnServiceListener {
   // SharedPreferences implementations may update their in-memory map before a failed commit.
   private var retryWrite = true
   private var prefs: SharedPreferences? = null
-  private var enhancementPrefs: SharedPreferences? = null
   @Volatile var status = "等待 LSPosed 共享服务"
     private set
   private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> request() }
-  private val enhancementListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-    if (key != "status" && key != "heartbeat") request()
-  }
 
   fun init(application: Application) {
     app = application
@@ -62,8 +58,6 @@ internal object PolicyPublisher : XposedServiceHelper.OnServiceListener {
     if (prefs == null) {
       prefs = app.getSharedPreferences("script_policy", Context.MODE_PRIVATE)
       prefs?.registerOnSharedPreferenceChangeListener(listener)
-      enhancementPrefs = app.getSharedPreferences(org.matrix.chromext.hook.EnhancementConfig.PREF, Context.MODE_PRIVATE)
-      enhancementPrefs?.registerOnSharedPreferenceChangeListener(enhancementListener)
     }
     request()
   }
@@ -98,18 +92,6 @@ internal object PolicyPublisher : XposedServiceHelper.OnServiceListener {
     }
     try {
       check(current.frameworkProperties and XposedService.PROP_CAP_REMOTE != 0L) { "框架不支持共享存储" }
-      runCatching {
-        val config = org.matrix.chromext.hook.EnhancementConfig
-        val snapshot = enhancementPrefs?.all ?: emptyMap<String, Any>()
-        val remoteSettings = current.getRemotePreferences(config.REMOTE)
-        val edit = remoteSettings.edit().putInt("schema", 1)
-        for (key in config.keys.keys) {
-          edit.putBoolean(key, snapshot[key] == true)
-          edit.putLong("revision:" + key, snapshot["revision:" + key] as? Long ?: 0L)
-        }
-        edit.putLong("scan", snapshot["scan"] as? Long ?: 0L)
-        check(edit.commit())
-      }.onFailure { android.util.Log.e("ScriptHub", "Enhancement shared settings publication failed", it) }
       val bytes = PolicySnapshot.encode(local.all)
       val hash = PolicySnapshot.digest(bytes)
       val remote = current.getRemotePreferences(PolicySnapshot.GROUP)

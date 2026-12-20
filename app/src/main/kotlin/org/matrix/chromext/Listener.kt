@@ -216,9 +216,6 @@ object Listener {
         callback = "if (Symbol.ChromeXt) Symbol.ChromeXt.lock(${Local.key},'${Local.name}');"
       }
       "close" -> {
-        if (currentTab is android.webkit.WebView &&
-            Chrome.packageName == "com.quark.browser" &&
-            org.matrix.chromext.hook.WebUnlockViewer.close(currentTab)) return null
         val activity = Chrome.getContext()
         if (WebViewHook.isInit && currentTab != null && auxObject != null) {
           auxObject.invokeMethod(currentTab) { name == "onCloseWindow" }

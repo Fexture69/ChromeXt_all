@@ -55,32 +55,17 @@ object LogRecorder {
       }.onFailure { android.util.Log.e("CXDiagnostics","Diagnostic IPC failed",it) }
     }
   }
-  fun webDetail(context: Context): Boolean = context.getSharedPreferences("webunlock_diagnostics", Context.MODE_PRIVATE).getBoolean("detail", false)
-  fun setWebDetail(context: Context, enabled: Boolean) {
-    context.getSharedPreferences("webunlock_diagnostics", Context.MODE_PRIVATE).edit().putBoolean("detail", enabled).apply()
-  }
-  fun readWebDetailFromBrowser(context: Context): Boolean = runCatching {
-    context.contentResolver.call(Uri.parse("content://org.matrix.chromext.diagnostics"), "web_detail", null, null)?.getBoolean("enabled") ?: false
-  }.getOrDefault(false)
-  private fun file(context: Context, webUnlock: Boolean = false, events: Boolean = false) = File(context.filesDir, when {
-    events -> "webunlock-events.log"
-    webUnlock -> "webunlock-diagnostics.log"
-    else -> "module-diagnostics.log"
-  })
+  private fun file(context: Context) = File(context.filesDir,"module-diagnostics.log")
   internal fun writeLocal(context: Context, level: String, message: String) {
     synchronized(lock) {
-      // Provider prefixes each message with its authenticated calling package.
-      val body = message.substringAfter("] ", message)
-      val webUnlock = body.startsWith("[WebUnlock] ") || message.startsWith("[WebUnlock] ")
-      val events = body.startsWith("[WebEvent] ") || message.startsWith("[WebEvent] ")
-      val f = file(context, webUnlock, events)
+      val f = file(context)
       if (f.length() > 512 * 1024) f.writeText(f.readText().takeLast(200000))
       val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS",Locale.US).format(Date())
       f.appendText("$stamp [$level] ${message.take(8192)}\n")
     }
   }
-  fun read(context: Context? = null, webUnlock: Boolean = false, events: Boolean = false): String = synchronized(lock) {
-    if (context == null) "" else runCatching { file(context, webUnlock, events).takeIf { it.exists() }?.readText().orEmpty() }.getOrElse { "读取失败：$it" }
+  fun read(context: Context? = null): String = synchronized(lock) {
+    if (context == null) "" else runCatching { file(context).takeIf { it.exists() }?.readText().orEmpty() }.getOrElse { "读取失败：$it" }
   }
   fun readRoot(context: Context): String {
     val local = read(context)
@@ -98,7 +83,7 @@ object LogRecorder {
       return local + "\nRoot 读取失败：${e.message}"
     } finally { output.delete() }
   }
-  fun clear(context: Context? = null, webUnlock: Boolean = false, events: Boolean = false): Boolean = synchronized(lock) {
-    if (context == null) false else runCatching { val f = file(context, webUnlock, events); !f.exists() || f.delete() }.getOrDefault(false)
+  fun clear(context: Context? = null): Boolean = synchronized(lock) {
+    if (context == null) false else runCatching { val f = file(context); !f.exists() || f.delete() }.getOrDefault(false)
   }
 }
