@@ -10,9 +10,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
 
-internal enum class CatalogSource(val title: String) {
+internal sealed interface RepositorySource {
+  val title: String
+  val key: String
+}
+
+internal enum class CatalogSource(override val title: String) : RepositorySource {
   GREASY("Greasy Fork"), CAT("脚本猫"), OPEN("OpenUserJS"),
   GITHUB("GitHub"), GITLAB("GitLab"), SLEAZY("Sleazy Fork");
+
+  override val key get() = name
 
   fun pageUrl(query: String, page: Int = 1, api: Boolean = false): String {
     val q = encode(query)
@@ -39,7 +46,7 @@ internal enum class CatalogSource(val title: String) {
 }
 
 internal data class CatalogItem(
-  val source: CatalogSource,
+  val source: RepositorySource,
   val title: String,
   val detail: String,
   val page: String,
@@ -48,12 +55,15 @@ internal data class CatalogItem(
   val branch: String = "HEAD"
 )
 
-private fun encode(value: String) = URLEncoder.encode(value, "UTF-8").replace("+","%20")
+internal fun encode(value: String) = URLEncoder.encode(value, "UTF-8").replace("+","%20")
 private fun encodePath(path: String) = path.split('/').joinToString("/") { encode(it) }
 
 internal object ScriptCatalog {
-  fun search(source: CatalogSource, query: String, page: Int): List<CatalogItem> =
-      parse(source, read(source.pageUrl(query, page, api = true)))
+  fun search(source: RepositorySource, query: String, page: Int): List<CatalogItem> =
+      when (source) {
+        is CatalogSource -> parse(source, read(source.pageUrl(query, page, api = true)))
+        is CustomSource -> source.search(query, page, ::read)
+      }
 
   // Parse metadata only. Construct destinations on the known source, never follow a supplied code URL.
   fun parse(source: CatalogSource, text: String): List<CatalogItem> {
@@ -61,17 +71,10 @@ internal object ScriptCatalog {
     val records = if (source == CatalogSource.GITHUB) JSONObject(text).getJSONArray("items") else JSONArray(text)
     return (0 until minOf(records.length(), 100)).mapNotNull { index ->
       val record = records.optJSONObject(index) ?: return@mapNotNull null
-      val description = record.optString("description").takeUnless { it == "null" }.orEmpty().take(240)
       if (source == CatalogSource.GITHUB || source == CatalogSource.GITLAB) {
-        val github = source == CatalogSource.GITHUB
-        val name = record.optString(if (github) "full_name" else "path_with_namespace")
-        if (!validPath(name) || !name.contains('/')) return@mapNotNull null
-        val host = if (github) "github.com" else "gitlab.com"
-        val stars = record.optLong(if (github) "stargazers_count" else "star_count")
-        CatalogItem(source, name, "★ $stars  $description", "https://$host/${encodePath(name)}",
-            projectId = record.optLong("id"),
-            branch = record.optString("default_branch").takeIf { validPath(it) && it != "null" } ?: "HEAD")
+        project(source, record)
       } else {
+        val description = record.optString("description").takeUnless { it == "null" }.orEmpty().take(240)
         val id = record.optLong("id")
         val name = record.optString("name").trim()
         if (id <= 0 || name.isEmpty() || record.optString("code_url").endsWith(".css", true))
@@ -83,6 +86,18 @@ internal object ScriptCatalog {
             url, "https://update.$domain/scripts/$id/script.user.js")
       }
     }.distinctBy { it.page }
+  }
+
+  fun project(source: CatalogSource, record: JSONObject): CatalogItem? {
+    val description = record.optString("description").takeUnless { it == "null" }.orEmpty().take(240)
+    val github = source == CatalogSource.GITHUB
+    val name = record.optString(if (github) "full_name" else "path_with_namespace")
+    if (!validPath(name) || !name.contains('/')) return null
+    val host = if (github) "github.com" else "gitlab.com"
+    val stars = record.optLong(if (github) "stargazers_count" else "star_count")
+    return CatalogItem(source, name, "★ $stars  $description", "https://$host/${encodePath(name)}",
+        projectId = record.optLong("id"),
+        branch = record.optString("default_branch").takeIf { validPath(it) && it != "null" } ?: "HEAD")
   }
 
   private fun parseLinks(source: CatalogSource, html: String): List<CatalogItem> {
@@ -126,18 +141,18 @@ internal object ScriptCatalog {
   }
 
   // Inspect public repositories only on demand. Only list installable userscripts.
-  fun files(repo: CatalogItem): List<CatalogItem> {
+  fun files(repo: CatalogItem, fetch: (String) -> String = ::read): List<CatalogItem> {
     val github = repo.source == CatalogSource.GITHUB
     val items = mutableListOf<CatalogItem>()
     val project = encodePath(repo.title)
     val ref = encodePath(repo.branch)
     for (page in 1..5) {
       val tree = if (github) {
-        val response = read("https://api.github.com/repos/$project/git/trees/${encode(repo.branch)}?recursive=1")
+        val response = fetch("https://api.github.com/repos/$project/git/trees/${encode(repo.branch)}?recursive=1")
         JSONObject(response).getJSONArray("tree")
       } else {
         require(repo.source == CatalogSource.GITLAB && repo.projectId > 0)
-        JSONArray(read("https://gitlab.com/api/v4/projects/${repo.projectId}/repository/tree?recursive=true&per_page=100&page=$page"))
+        JSONArray(fetch("https://gitlab.com/api/v4/projects/${repo.projectId}/repository/tree?recursive=true&per_page=100&page=$page"))
       }
       for (index in 0 until tree.length()) {
         val file = tree.optJSONObject(index) ?: continue

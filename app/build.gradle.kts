@@ -8,7 +8,7 @@ android {
     applicationId = "org.matrix.chromext"
     minSdk = 26
     targetSdk = 35
-    versionCode = 37
+    versionCode = 38
     versionName = "4.2"
   }
 
