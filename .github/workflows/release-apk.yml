@@ -39,13 +39,26 @@ jobs:
         java-version: '21'
         distribution: 'temurin'
 
-    - name: Install SDK platform
+    - name: Locate SDK packages
+      id: sdk
       run: |
-        SDK="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-        # compileSdk 37 ships on the runner; resolve the newest installed build-tools.
-        [ -d "$ANDROID_HOME/platforms/android-37" ] || "$SDK" "platforms;android-37"
+        set -euo pipefail
+        # Platform 37 is published as "platforms;android-37.0" (minor-versioned SDKs).
+        for pkg in android-37 android-37.0 android-36; do
+          if [ -d "$ANDROID_HOME/platforms/$pkg" ]; then
+            echo "Using installed platform: $pkg"
+            echo "platform=$pkg" >> "$GITHUB_OUTPUT"
+            break
+          fi
+        done
+        [ -n "$(cat "$GITHUB_OUTPUT" 2>/dev/null | sed -n 's/^platform=//p')" ] || {
+          echo "::error::No android-37/android-36 platform on the runner."
+          ls "$ANDROID_HOME/platforms"
+          exit 1
+        }
         BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
-        echo "ANDROID_BUILD_TOOLS_DIR=$BT" >> "$GITHUB_ENV"
+        echo "build_tools=$BT" >> "$GITHUB_OUTPUT"
+        echo "Newest build-tools: $BT"
 
     - name: Read version
       id: version
@@ -82,9 +95,10 @@ jobs:
         KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
         KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         APK_FILE: ${{ steps.apk.outputs.file }}
+        BUILD_TOOLS_DIR: ${{ steps.sdk.outputs.build_tools }}
       run: |
         set -euo pipefail
-        BT="$ANDROID_BUILD_TOOLS_DIR"
+        BT="$BUILD_TOOLS_DIR"
         ks_pass=android; key_pass=android; alias=androiddebugkey
         if [ -n "${SIGNING_KEY:-}" ] && [ -n "${KEY_ALIAS:-}" ] && [ -n "${KEY_STORE_PASSWORD:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
           printf '%s' "$SIGNING_KEY" | base64 -d > release.keystore

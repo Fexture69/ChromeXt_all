@@ -79,11 +79,18 @@ jobs:
         java-version: '21'
         distribution: 'temurin'
 
-    - name: Install SDK platform
+    - name: Locate SDK packages
+      id: sdk
       if: steps.head.outputs.behind == 'true' && steps.merge.outputs.merged == 'true'
       run: |
-        SDK="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-        [ -d "$ANDROID_HOME/platforms/android-37" ] || "$SDK" "platforms;android-37"
+        set -euo pipefail
+        for pkg in android-37 android-37.0 android-36; do
+          if [ -d "$ANDROID_HOME/platforms/$pkg" ]; then
+            echo "Using installed platform: $pkg"
+            break
+          fi
+        done
+        ls "$ANDROID_HOME/platforms"
 
     - name: Validate merged tree
       if: steps.head.outputs.behind == 'true' && steps.merge.outputs.merged == 'true'
