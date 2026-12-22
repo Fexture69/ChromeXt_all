@@ -1,0 +1,105 @@
+name: Sync upstream
+
+# Periodically merge JingMatrix/ChromeXt into this fork.
+# Conflicts are never auto-resolved: the run fails and the merge is left in the
+# workspace for a human (or a sync PR) to finish.
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_URL: https://github.com/JingMatrix/ChromeXt.git
+  UPSTREAM_REF: master
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+        ref: master
+
+    - name: Configure git
+      run: |
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+    - name: Fetch upstream
+      run: |
+        git remote add upstream "$UPSTREAM_URL" 2>/dev/null || git remote set-url upstream "$UPSTREAM_URL"
+        git fetch --no-tags upstream "$UPSTREAM_REF"
+
+    - name: Detect new upstream commits
+      id: head
+      run: |
+        set -euo pipefail
+        upstream_sha="$(git rev-parse "upstream/$UPSTREAM_REF")"
+        echo "sha=$upstream_sha" >> "$GITHUB_OUTPUT"
+        if git merge-base --is-ancestor "$upstream_sha" HEAD; then
+          echo "Already contains upstream/$UPSTREAM_REF ($upstream_sha); nothing to do."
+          echo "behind=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "Upstream has $(git rev-list --count "HEAD..upstream/$UPSTREAM_REF" 2>/dev/null || echo 0) commit(s) not in master:"
+          git log --oneline "HEAD..upstream/$UPSTREAM_REF" | head -50
+          echo "behind=true" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Merge upstream
+      if: steps.head.outputs.behind == 'true'
+      id: merge
+      env:
+        UPSTREAM_SHA: ${{ steps.head.outputs.sha }}
+      run: |
+        set -euo pipefail
+        if git merge --no-edit -m "Sync upstream JingMatrix/ChromeXt @ ${UPSTREAM_SHA}" "upstream/$UPSTREAM_REF"; then
+          echo "merged=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "::error::Merge conflict with upstream ${UPSTREAM_SHA}."
+          git diff --name-only --diff-filter=U
+          git merge --abort
+          echo "merged=false" >> "$GITHUB_OUTPUT"
+          exit 1
+        fi
+
+    - name: Set up JDK 21
+      if: steps.head.outputs.behind == 'true' && steps.merge.outputs.merged == 'true'
+      uses: actions/setup-java@v4
+      with:
+        java-version: '21'
+        distribution: 'temurin'
+
+    - name: Install SDK platform
+      if: steps.head.outputs.behind == 'true' && steps.merge.outputs.merged == 'true'
+      run: |
+        SDK="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+        [ -d "$ANDROID_HOME/platforms/android-37" ] || "$SDK" "platforms;android-37" "build-tools;37.0.0"
+
+    - name: Validate merged tree
+      if: steps.head.outputs.behind == 'true' && steps.merge.outputs.merged == 'true'
+      run: ./gradlew app:testDebugUnitTest app:assembleDebug
+
+    - name: Push merge
+      if: steps.head.outputs.behind == 'true' && steps.merge.outputs.merged == 'true'
+      run: git push origin "HEAD:refs/heads/master"
+
+    - name: Summary
+      if: always()
+      run: |
+        {
+          echo "### Sync upstream"
+          echo ""
+          echo "- Upstream ref: \`$UPSTREAM_REF\` @ \`${{ steps.head.outputs.sha }}\`"
+          echo "- New commits: \`${{ steps.head.outputs.behind }}\`"
+          echo "- Merge created: \`${{ steps.merge.outputs.merged || 'false' }}\`"
+        } >> "$GITHUB_STEP_SUMMARY"

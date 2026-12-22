@@ -1,5 +1,19 @@
 name: Release APK
 
+# Builds a signed release APK and publishes it as a GitHub release.
+#
+# Triggers:
+#   - push a tag like v4.2-build38   -> release named after the tag
+#   - manual dispatch                -> release named ScriptHub-<versionName>-b<versionCode>
+#
+# Signing secrets (Repository settings -> Secrets and variables -> Actions):
+#   SIGNING_KEY         base64 of the keystore file
+#   KEY_ALIAS           key alias inside the keystore
+#   KEY_STORE_PASSWORD  keystore password
+#   KEY_PASSWORD        key password
+# When they are absent the APK is signed with a throwaway debug key so the
+# pipeline still produces an installable artifact.
+
 on:
   push:
     tags: [ "v*" ]
@@ -7,6 +21,14 @@ on:
 
 permissions:
   contents: write
+
+concurrency:
+  group: release-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  ANDROID_PLATFORM: android-37
+  ANDROID_BUILD_TOOLS: 37.0.0
 
 jobs:
   release:
@@ -24,7 +46,17 @@ jobs:
     - name: Install SDK platform
       run: |
         SDK="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-        [ -d "$ANDROID_HOME/platforms/android-37" ] || "$SDK" "platforms;android-37" "build-tools;37.0.0"
+        [ -d "$ANDROID_HOME/platforms/$ANDROID_PLATFORM" ] || "$SDK" "platforms;$ANDROID_PLATFORM" "build-tools;$ANDROID_BUILD_TOOLS"
+
+    - name: Read version
+      id: version
+      run: |
+        set -euo pipefail
+        code="$(sed -n 's/^ *versionCode = \([0-9]\{1,\}\).*/\1/p' app/build.gradle.kts | head -1)"
+        name="$(sed -n 's/^ *versionName = "\(.*\)".*/\1/p' app/build.gradle.kts | head -1)"
+        [ -n "$code" ] && [ -n "$name" ] || { echo "::error::Could not read versionCode/versionName"; exit 1; }
+        echo "code=$code" >> "$GITHUB_OUTPUT"
+        echo "name=$name" >> "$GITHUB_OUTPUT"
 
     - name: Unit tests
       run: ./gradlew app:testDebugUnitTest
@@ -32,43 +64,73 @@ jobs:
     - name: Build release APK
       run: ./gradlew app:assembleRelease
 
+    - name: Prepare APK name
+      id: apk
+      run: |
+        set -euo pipefail
+        if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+          label="$GITHUB_REF_NAME"
+        else
+          label="${{ steps.version.outputs.name }}-b${{ steps.version.outputs.code }}"
+        fi
+        echo "label=$label" >> "$GITHUB_OUTPUT"
+        echo "file=ScriptHub-$label.apk" >> "$GITHUB_OUTPUT"
+
     - name: Sign APK
       env:
         SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
         KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
         KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        APK_FILE: ${{ steps.apk.outputs.file }}
       run: |
         set -euo pipefail
-        BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
-        if [ -n "${SIGNING_KEY:-}" ]; then
+        BT="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
+        ks_pass=android; key_pass=android; alias=androiddebugkey
+        if [ -n "${SIGNING_KEY:-}" ] && [ -n "${KEY_ALIAS:-}" ] && [ -n "${KEY_STORE_PASSWORD:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
           printf '%s' "$SIGNING_KEY" | base64 -d > release.keystore
-          alias="$KEY_ALIAS"; store="$KEY_STORE_PASSWORD"; key="$KEY_PASSWORD"
+          ks_pass="$KEY_STORE_PASSWORD"; key_pass="$KEY_PASSWORD"; alias="$KEY_ALIAS"
+          echo "Signing with the uploaded release keystore (alias: $alias)."
         else
-          echo "::warning::No signing secrets; the APK is signed with a fresh debug key."
+          echo "::warning::Signing secrets are missing or incomplete; signing with a throwaway debug key."
           keytool -genkeypair -keystore release.keystore -storepass android -keypass android \
             -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
-          alias=androiddebugkey; store=android; key=android
         fi
-        APK="ScriptHub-${GITHUB_REF_NAME}.apk"
-        "$BT/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$APK"
+        "$BT/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$APK_FILE"
         "$BT/apksigner" sign --ks release.keystore --ks-key-alias "$alias" \
-          --ks-pass "pass:$store" --key-pass "pass:$key" "$APK"
-        "$BT/apksigner" verify --print-certs "$APK"
-        echo "APK=$APK" >> "$GITHUB_ENV"
+          --ks-pass "pass:$ks_pass" --key-pass "pass:$key_pass" "$APK_FILE"
+        "$BT/apksigner" verify --print-certs "$APK_FILE"
+        rm -f release.keystore
 
     - name: Upload APK artifact
       uses: actions/upload-artifact@v4
       with:
-        name: ScriptHub-release-apk
-        path: ${{ env.APK }}
+        name: ScriptHub-release-${{ steps.apk.outputs.label }}
+        path: ${{ steps.apk.outputs.file }}
+        if-no-files-found: error
 
     - name: Publish GitHub release
-      if: startsWith(github.ref, 'refs/tags/v')
       env:
         GH_TOKEN: ${{ github.token }}
+        APK_FILE: ${{ steps.apk.outputs.file }}
+        TAG: ${{ steps.apk.outputs.label }}
       run: |
-        gh release create "$GITHUB_REF_NAME" "$APK" \
-          --target "$GITHUB_SHA" --title "ScriptHub $GITHUB_REF_NAME" --generate-notes \
-          || gh release upload "$GITHUB_REF_NAME" "$APK" --clobber
+        set -euo pipefail
+        cat > release-notes.md <<NOTES
+        ## ScriptHub ${TAG}
+
+        - versionName \`${{ steps.version.outputs.name }}\`, versionCode \`${{ steps.version.outputs.code }}\`
+        - Built from \`${GITHUB_SHA}\`
+        - Signed by an automated workflow; verify the certificate before distributing.
+
+        Install notes: force-stop the target browser before launching after an update.
+        If the signature differs from the previous build, uninstall first or back up scripts.
+        NOTES
+        if gh release view "$TAG" >/dev/null 2>&1; then
+          gh release upload "$TAG" "$APK_FILE" --clobber
+          gh release edit "$TAG" --notes-file release-notes.md
+        else
+          gh release create "$TAG" "$APK_FILE" \
+            --target "$GITHUB_SHA" --title "ScriptHub $TAG" --notes-file release-notes.md
+        fi
