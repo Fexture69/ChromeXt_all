@@ -83,7 +83,7 @@ jobs:
       if: steps.head.outputs.behind == 'true' && steps.merge.outputs.merged == 'true'
       run: |
         SDK="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-        [ -d "$ANDROID_HOME/platforms/android-37" ] || "$SDK" "platforms;android-37" "build-tools;37.0.0"
+        [ -d "$ANDROID_HOME/platforms/android-37" ] || "$SDK" "platforms;android-37"
 
     - name: Validate merged tree
       if: steps.head.outputs.behind == 'true' && steps.merge.outputs.merged == 'true'

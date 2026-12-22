@@ -26,10 +26,6 @@ concurrency:
   group: release-apk-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  ANDROID_PLATFORM: android-37
-  ANDROID_BUILD_TOOLS: 37.0.0
-
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -46,7 +42,10 @@ jobs:
     - name: Install SDK platform
       run: |
         SDK="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-        [ -d "$ANDROID_HOME/platforms/$ANDROID_PLATFORM" ] || "$SDK" "platforms;$ANDROID_PLATFORM" "build-tools;$ANDROID_BUILD_TOOLS"
+        # compileSdk 37 ships on the runner; resolve the newest installed build-tools.
+        [ -d "$ANDROID_HOME/platforms/android-37" ] || "$SDK" "platforms;android-37"
+        BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+        echo "ANDROID_BUILD_TOOLS_DIR=$BT" >> "$GITHUB_ENV"
 
     - name: Read version
       id: version
@@ -85,7 +84,7 @@ jobs:
         APK_FILE: ${{ steps.apk.outputs.file }}
       run: |
         set -euo pipefail
-        BT="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
+        BT="$ANDROID_BUILD_TOOLS_DIR"
         ks_pass=android; key_pass=android; alias=androiddebugkey
         if [ -n "${SIGNING_KEY:-}" ] && [ -n "${KEY_ALIAS:-}" ] && [ -n "${KEY_STORE_PASSWORD:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
           printf '%s' "$SIGNING_KEY" | base64 -d > release.keystore
